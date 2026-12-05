@@ -745,5 +745,16 @@ for rule in largerRules {
     check("Larger Picture grid (\(largerSizes) layouts): \(rule.name)" + (rule.firstFailure.map { " — first failure at \($0)" } ?? ""), rule.firstFailure == nil)
 }
 
+for size in [CGSize(width: 320, height: 548), CGSize(width: 393, height: 802), CGSize(width: 440, height: 900)] {
+    for keyboard: CGFloat? in [nil, 301] {
+        let withPad = PhonePortraitLayout(size: size, keyboard: keyboard)
+        let withoutPad = PhonePortraitLayout(size: size, keyboard: keyboard, trackpadVisible: false)
+        check("\(size), keyboard estimate \(String(describing: keyboard)): the pane uses the trackpad's space",
+              withoutPad.picture.width == withPad.picture.width && withoutPad.picture.height > withPad.picture.height
+              && withoutPad.trackpad.height == 0 && withoutPad.keys.maxY == size.height - PhonePortraitLayout.bottom
+              && withoutPad.drawer.maxY < withoutPad.row1.minY)
+    }
+}
+
 print("\(passes) passed, \(fails) failed")
 exit(fails == 0 ? 0 : 1)

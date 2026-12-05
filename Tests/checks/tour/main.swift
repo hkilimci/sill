@@ -1068,7 +1068,7 @@ let B3virtualVO = "Desktop shows Mac mini’s screens, the Virtual Desktop last:
 let G1 = "Full Screen hides Sill’s controls. Swipe in from the left edge to bring them back."
 let G1VO = "Full Screen hides Sill’s controls. The Show Controls action, or the escape gesture, brings them back."
 let G2 = "Disconnect is at the bottom of Settings.", G3 = "Take the Tour and What’s New are there too."
-let G4 = "Hold your iPad upright for a trackpad and keys."
+let G4 = "Shortcuts opens the row of Mac keys."
 let K1 = "cmd, opt, ctrl and shift stay on for the next key or click: tap cmd, then C, to copy."
 let K1VO = "cmd, opt, ctrl and shift stay on for the next key: cmd, then C, copies."
 let K2 = "Tap with two fingers on the trackpad to right-click.", K3 = "Touch and hold the trackpad, then drag, to move a window or select text."
@@ -1163,18 +1163,18 @@ for f in everyFeatures {
     check(texts(words(.bar, F, device: "iPhone", features: f)) == texts(bar) && texts(words(.bar, P, features: f)) == texts(bar), "…in every layout: \(f)")
 }
 
-// Settings: Full Screen while it can hide the controls here, Disconnect, the tour's two rows; sideways, the upright row.
+// Settings: Full Screen, Disconnect, the tour's two rows, and the Shortcuts button in landscape.
 let settingsL = words(.settings, L)
 check(settingsL.title == "Settings" && settingsL.subtitle == "Mac mini’s settings, then this iPad’s." && settingsL.hint == "The last button in the bar.",
       "settings: title, subtitle (the pane's two parts), hint")
 check(texts(settingsL) == [G1, G2, G3, G4], "settings sideways on iPad: \(texts(settingsL))")
-check(settingsL.rows.map(\.symbol) == ["arrow.up.left.and.arrow.down.right", "xmark.circle", "questionmark.circle", "ipad"], "settings' symbols on iPad")
+check(settingsL.rows.map(\.symbol) == ["arrow.up.left.and.arrow.down.right", "xmark.circle", "questionmark.circle", "command"], "settings' symbols on iPad")
 check(settingsL.rows[2].spans.filter(\.strong).map(\.text) == [TourPolicy.takeTourTitle, TourPolicy.whatsNewTitle], "the tour's rows by their names")
-check(texts(words(.settings, P)) == [G1, G2, G3] && texts(words(.settings, F, device: "iPhone")) == [G1, G2, G3], "no upright row when upright")
+check(texts(words(.settings, P)) == [G1, G2, G3] && texts(words(.settings, F, device: "iPhone")) == [G1, G2, G3], "no Shortcuts button in portrait")
 check(texts(words(.settings, L, features: with { $0.fullScreen = false })) == [G2, G3, G4], "Split View, Slide Over: no Full Screen row")
 check(texts(words(.settings, L, voiceOver: true)) == [G1VO, G2, G3, G4], "under VoiceOver: VoiceOver's way back")
-check(texts(words(.settings, L, device: "iPhone")).last == "Hold your iPhone upright for a trackpad and keys."
-      && words(.settings, L, device: "iPhone").rows.last?.symbol == "iphone", "the upright row on iPhone")
+check(texts(words(.settings, L, device: "iPhone")).last == G4
+      && words(.settings, L, device: "iPhone").rows.last?.symbol == "command", "Shortcuts in landscape on iPhone")
 check(words(.settings, F, device: "iPhone").hint == "The last button in the row under the picture." && words(.settings, F, device: "iPhone").subtitle == "Mac mini’s settings, then this iPhone’s.",
       "a phone's settings card")
 for f in everyFeatures {
@@ -1212,8 +1212,11 @@ for f in everyFeatures {
 // The iPhone Duo open: its keys and trackpad come with the device on its side (the laptop pose, open
 // flat upright), so the words say so where an iPhone's and the Duo's cover's say upright.
 let duoSettings = words(.settings, L, device: "iPhone", onItsSide: true)
-check(texts(duoSettings).last == "Turn your iPhone on its side for a trackpad and keys." && duoSettings.rows.last?.symbol == "iphone"
-      && duoSettings.rows.last?.spans.first == TourSpan(text: "Turn your iPhone on its side", strong: true), "the Duo's inner display sideways")
+check(texts(duoSettings).last == G4 && duoSettings.rows.last?.symbol == "command"
+      && duoSettings.rows.last?.spans.first == TourSpan(text: "Shortcuts", strong: true), "Shortcuts on the Duo's inner display sideways")
+let noPad = words(.laptop, F, device: "iPhone", features: with { $0.portraitTrackpad = false })
+check(noPad.title == "Keys" && texts(noPad) == ["Swipe the key row for Copy, Paste, and Select All."],
+      "the upright tour describes the editing keys with the trackpad hidden")
 check(texts(duoSettings).dropLast() == texts(words(.settings, L, device: "iPhone")).dropLast(), "the Duo: the other rows as before")
 check(words(.laptop, P, device: "iPhone", first: true, onItsSide: true).subtitle == "On its side, Sill adds keys and a trackpad.", "the Duo's laptop card")
 check(words(.laptop, P, device: "iPhone", first: false, onItsSide: true).subtitle == nil, "…only as a run's first")
@@ -1281,8 +1284,8 @@ func wordCount(_ cards: [TourCopy]) -> Int {
 check(basicsRun(L, device: "iPad", features: iPadOn).map(\.rows.count) == [4, 3, 4] && basicsRun(P, device: "iPad", features: iPadOn).map(\.rows.count) == [4, 3, 3, 3]
       && basicsRun(F, device: "iPhone", features: iPhoneOn).map(\.rows.count) == [3, 3, 3, 4] && basicsRun(L, device: "iPhone", features: iPhoneOn).map(\.rows.count) == [3, 3, 4],
       "rows a card: an iPad 4, 3, 4 on its side and 4, 3, 3, 3 upright; an iPhone 3, 3, 3, 4 upright and 3, 3, 4 on its side")
-check(wordCount(basicsRun(L, device: "iPad", features: iPadOn)) == 134 && wordCount(basicsRun(P, device: "iPad", features: iPadOn)) == 170
-      && wordCount(basicsRun(F, device: "iPhone", features: iPhoneOn)) == 176 && wordCount(basicsRun(L, device: "iPhone", features: iPhoneOn)) == 128,
+check(wordCount(basicsRun(L, device: "iPad", features: iPadOn)) == 132 && wordCount(basicsRun(P, device: "iPad", features: iPadOn)) == 170
+      && wordCount(basicsRun(F, device: "iPhone", features: iPhoneOn)) == 176 && wordCount(basicsRun(L, device: "iPhone", features: iPhoneOn)) == 126,
       "the basics' words: \(wordCount(basicsRun(L, device: "iPad", features: iPadOn))) on an iPad on its side, \(wordCount(basicsRun(P, device: "iPad", features: iPadOn))) upright, \(wordCount(basicsRun(F, device: "iPhone", features: iPhoneOn))) on an iPhone upright, \(wordCount(basicsRun(L, device: "iPhone", features: iPhoneOn))) on its side")
 check(wordCount([words(.whatsNew, L, features: iPadOn)]) == 54 && wordCount([words(.whatsNew, F, device: "iPhone", features: iPhoneOn)]) == 80,
       "What's New's words: \(wordCount([words(.whatsNew, L, features: iPadOn)])) on an iPad, \(wordCount([words(.whatsNew, F, device: "iPhone", features: iPhoneOn)])) on an iPhone")

@@ -92,6 +92,7 @@ struct HostSettingsPanel: View {
     /// This iPhone's Arrow Keys (#287; PhoneKeyRow.arrowKeysKey): off unless turned on, read by the key row
     /// (the four arrows after shift, in a row that scrolls), never sent; offered on an iPhone alone.
     @AppStorage(PhoneKeyRow.arrowKeysKey) private var arrowKeys = PhoneKeyRow.arrowKeysDefault
+    @AppStorage(PortraitStreamScreen.trackpadKey) private var portraitTrackpad = true
     /// Shake to Show Controls (full screen, docs/full-screen-plan.md): on unless turned off, never sent.
     @AppStorage(FullScreenPolicy.shakeKey) private var shakeShowsControls = true
     /// Whether the switch is offered here, the stream screen's say (`largerPictureOffered`): only on an
@@ -961,6 +962,13 @@ struct HostSettingsPanel: View {
         // Full Screen and Shake to Show Controls here only while the Mac's settings do not show (loading, or a
         // Mac without them): FullScreenPolicy.rowsPlace.
         if fullScreenPlace == .thisDevice { fullScreenRows }
+        Rows {
+            Toggle(isOn: $portraitTrackpad) {
+                Text("Portrait Trackpad").foregroundStyle(Palette.text)
+            }
+            .rowFrame()
+        }
+        Footnote(text: "Turn off to make more room for the picture. You can still tap and scroll on the picture itself.")
         if offersLargerPicture {
             Rows {
                 Toggle(isOn: $largerPicture) {

@@ -252,6 +252,14 @@ MUTANTS = {
                                                    "guard let toggle, toggle.intersects(panel) else { return most }"),
     "W7 below nothing": ("return min(most, max(0, beside - 16))", "return min(most, beside - 16)"),
     "W8 the pane's whole width": ("let most = max(0, panel.width - 16)", "let most = max(0, panel.width)"),
+    # The picture upright with the keyboard up (pictureAboveKeyboard).
+    "K1 the picture left under the keyboard": ("clearBottom < pane.height else { return nil }", "clearBottom < 0 else { return nil }"),
+    "K2 the picture stretched to the room": ("let scale = min(pane.width / shape.width, max(0, clearBottom) / shape.height)",
+                                             "let scale = max(0, clearBottom) / shape.height"),
+    "K3 the picture against the leading edge": ("return CGRect(x: ((pane.width - size.width) / 2).rounded(.down), y: 0,",
+                                                "return CGRect(x: 0, y: 0,"),
+    "K4 nothing before the first frame": ("let shape = video.width > 0 && video.height > 0 ? video : pane", "let shape = video"),
+    "K5 a keyboard over the pane draws the picture under it": ("max(0, clearBottom) / shape.height)", "abs(clearBottom) / shape.height)"),
 }
 caught = 0
 for name, (old, new) in MUTANTS.items():

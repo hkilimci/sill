@@ -179,7 +179,12 @@ extension DuoPosture {
     ///   shape across the screen's width (`aspect`, width over height), between `minimumPane` and
     ///   what leaves the controls (`controls`, their rows but the trackpad) a `minimumTrackpad`; the
     ///   trackpad grows into the rest.
-    static func portraitSplit(_ size: CGSize, _ fold: FoldInfo, aspect: CGFloat, controls: CGFloat) -> PortraitSplit {
+    static func portraitSplit(_ size: CGSize, _ fold: FoldInfo, aspect: CGFloat, controls: CGFloat,
+                              trackpadVisible: Bool = true) -> PortraitSplit {
+        if !trackpadVisible, fold.horizontalBand == nil {
+            let pane = max(0, size.height - controls)
+            return PortraitSplit(picture: pane, controls: pane)
+        }
         switch fold {
         case .inferred:
             let half = (size.height / 2).rounded()
@@ -435,6 +440,36 @@ extension DuoPosture {
     /// black between them and the glass.
     static let keyboardRowFlat: CGFloat = 51
     static let keyboardRowGlassGap: CGFloat = 4
+
+    /// The area of a window's layout that its keyboard actually covers, in window coordinates.
+    static func keyboardOverlap(_ keyboard: CGRect?, in layout: CGRect) -> CGRect? {
+        guard let overlap = keyboard?.intersection(layout), !overlap.isEmpty else { return nil }
+        return overlap
+    }
+
+    /// Places the stream's shortcut bar 6 pt above a keyboard measured in the same space.
+    static func keyboardRowTop(above keyboardTop: CGFloat?, screenHeight: CGFloat, rowHeight: CGFloat) -> CGFloat? {
+        let gap: CGFloat = 6
+        guard let keyboardTop, keyboardTop <= screenHeight, keyboardTop >= rowHeight + gap else { return nil }
+        return keyboardTop - gap - rowHeight
+    }
+
+    /// The full-width room available for fitting a Mac window while the keyboard covers the pane.
+    static func pictureRoomAboveKeyboard(pane: CGSize, clearBottom: CGFloat?) -> CGSize {
+        guard let clearBottom, clearBottom < pane.height else { return pane }
+        return CGSize(width: pane.width, height: max(0, clearBottom))
+    }
+
+    /// The current frame at its own aspect ratio, centred at the top of the keyboard-clear room.
+    /// This can be narrower than the room until the Mac sends a frame at its new size.
+    static func pictureAboveKeyboard(pane: CGSize, clearBottom: CGFloat?, video: CGSize) -> CGRect? {
+        let room = pictureRoomAboveKeyboard(pane: pane, clearBottom: clearBottom)
+        guard pane.width > 0, pane.height > 0, room.height < pane.height else { return nil }
+        let shape = video.width > 0 && video.height > 0 ? video : pane
+        let scale = min(room.width / shape.width, room.height / shape.height)
+        let size = CGSize(width: (shape.width * scale).rounded(.down), height: (shape.height * scale).rounded(.down))
+        return CGRect(x: ((pane.width - size.width) / 2).rounded(.down), y: 0, width: size.width, height: size.height)
+    }
     /// Between the row's caps (twelve ≈ 48 pt wide across 641; the halves' key row keeps its 8).
     static let keyboardRowGap: CGFloat = 6
     /// The toggle (Noah, 2026-11-10: "surface a small toggle on the top screen for the keyboard, and thats

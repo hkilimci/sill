@@ -201,15 +201,18 @@ struct StreamScreen: View {
     @ObservedObject var client: StreamClient
     @State private var drawerOpen = false
     @State private var keyboardShown = false
-    /// Modifiers held down by the portrait key row until the next key, character or click uses
+    /// Modifiers held down by the key row until the next key, character or click uses
     /// them. Lives up here so rotating the iPad does not drop a half-typed shortcut.
     @State private var latched: KeyModifiers = []
+    @State private var shortcutsOpen = false
+    /// Dismissing the automatic row leaves it closed until the next software keyboard presentation.
+    @State private var keyboardShortcutsDismissed = false
+    @AppStorage(PortraitStreamScreen.trackpadKey) private var portraitTrackpad = true
     /// The bar's Keyboard button drives the overlay's first responder through this.
     @State private var overlay = InputOverlayProxy()
-    /// The Aa control's text scale, device points per Mac point; nil means the Mac window has never
-    /// been asked to fit (the control shows 1× for it). Up here, like `latched`, so it survives
-    /// rotation and both layouts share it.
-    @State private var textScale: Double? = nil
+    /// The Aa scale in device points per Mac point. Off (nil) leaves the Mac window at its own size
+    /// where supported. The current selection survives rotation.
+    @State private var textScale: Double? = TextScale.defaultScale
     /// The Aa slider is unfolded (finger down): the bars fade their other buttons meanwhile.
     @State private var scaleOpen = false
     /// The thumbnail whose traffic-light submenu is open (held for ThumbnailHold's length, 0.5 s unless
@@ -236,8 +239,10 @@ struct StreamScreen: View {
     private var scannerOverride: CodeScanner.Mode? = nil
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The stream panel's size in points, reported by whichever layout is showing.
-    @State private var panelSize: CGSize = .zero
+    /// A late measurement from the departing portrait layout cannot replace the landscape size.
+    @State private var portraitPanelSize: CGSize = .zero
+    @State private var landscapePanelSize: CGSize = .zero
+    private var panelSize: CGSize { tourLayout == .landscape ? landscapePanelSize : portraitPanelSize }
     /// The room the picture has with the controls hidden (Full Screen's, FullScreenPolicy.hiddenRoom), in points, measured
     /// whether they show now or not: the viewport's `room` (phase 2b), by which the Mac tells a turn from a tap on Full
     /// Screen; its Virtual Desktop is sized to the panel, the space the picture has.
@@ -334,9 +339,9 @@ struct StreamScreen: View {
 
     #if DEBUG
     /// DEBUG only, for the layout harness: start on a given state so a posture can be photographed
-    /// with the drawer already open. `StreamScreen(client:)` still means exactly what it did.
+    /// with the drawer already open. The normal screen uses the same starting scale in both builds.
     init(client: StreamClient, drawerOpen: Bool = false, keyboardShown: Bool = false,
-         scaleOpen: Bool = false, textScale: Double? = nil, settingsOpen: Bool = false,
+         scaleOpen: Bool = false, textScale: Double? = TextScale.defaultScale, settingsOpen: Bool = false,
          pairingOverlay: Bool = false, scannerOverride: CodeScanner.Mode? = nil) {
         self.client = client
         _drawerOpen = State(initialValue: drawerOpen)
@@ -409,8 +414,15 @@ struct StreamScreen: View {
                 // The pointer sprite follows the layout: the trackpad's arrow shows only in the
                 // laptop layout, and a rotation re-renders it at once; the Mac's arrow stays. Full screen
                 // has no trackpad, so none of its arrow either.
-                .onChange(of: DuoLayout.of(geo.size).isPortrait && !hidden, initial: true) { _, portrait in
-                    client.setPointerLayout(portrait: portrait)
+                .onChange(of: duo.isPortrait && portraitTrackpad && !hidden, initial: true) { _, trackpadVisible in
+                    client.setPointerLayout(portrait: trackpadVisible)
+                }
+                // The landscape shortcuts gone while still sideways (the keyboard down, the drawer or Aa
+                // opened, the controls hidden, the Shortcuts button): a modifier latched on them is let go,
+                // so it never rides on the next tap on the picture. A turn changes none of this, so a
+                // half-typed shortcut still survives rotation.
+                .onChange(of: landscapeShortcutsVisible) { was, now in
+                    if was, !now, !duo.isPortrait { latched = [] }
                 }
                 // The clipboard's chip on screen or not: its 20 s run only while it is, and VoiceOver
                 // is told when it first shows (ClipboardPolicy.chipCounts).
@@ -473,7 +485,9 @@ struct StreamScreen: View {
                     TourOverlay(run: run, copy: copy,
                                 layout: layout, targets: tourTargets,
                                 thumbnails: largerKeyboard == nil,
-                                room: largerKeyboard.map { PhonePortraitLayout(size: geo.size, keyboard: $0).picture },
+                                room: largerKeyboard.map {
+                                    PhonePortraitLayout(size: geo.size, keyboard: $0, trackpadVisible: portraitTrackpad).picture
+                                },
                                 screen: geo.size, bottomInset: geo.safeAreaInsets.bottom,
                                 next: tourNext, skip: tourSkip, openSettings: tourOpenSettings)
                         .transition(.opacity)
@@ -619,7 +633,14 @@ struct StreamScreen: View {
         // Full Keyboard Access (none of which makes a touch): something happening, for its rule.
         .onChange(of: drawerOpen) { _, _ in client.noteAction() }
         .onChange(of: settingsOpen) { _, _ in client.noteAction() }
-        .onChange(of: keyboardShown) { _, _ in client.noteAction() }
+        .onChange(of: keyboardShown) { _, shown in
+            if !shown {
+                keyboardShortcutsDismissed = false
+                // Rotating out of portrait can finish dismissing the keyboard after the landscape panel reports.
+                if tourLayout == .landscape { sendViewport(after: 0.25) }
+            }
+            client.noteAction()
+        }
         .onChange(of: scaleOpen) { _, _ in client.noteAction() }
         .onChange(of: textScale) { _, _ in client.noteAction() }
         .onChange(of: tourCard, initial: true) { _, card in tourCardChanged(card) }
@@ -649,9 +670,15 @@ struct StreamScreen: View {
     /// pairing overlay, the first-run tour (its dim and card; VoiceOver is on its card meanwhile).
     private var linkLineAllowed: Bool { !settingsOpen && !drawerOpen && !overlayShown && !tourOnScreen }
 
-    /// The clipboard's chip shows where the link's line may, and not over a thumbnail's lights or the
-    /// Aa ruler either (the Settings panel has its own Paste).
-    private var clipboardChipAllowed: Bool { linkLineAllowed && windowMenu == nil && !scaleOpen }
+    /// The clipboard's chip stays clear of controls drawn over the stream.
+    private var clipboardChipAllowed: Bool {
+        linkLineAllowed && windowMenu == nil && !scaleOpen && !(tourLayout == .landscape && landscapeShortcutsVisible)
+    }
+
+    private var landscapeShortcutsVisible: Bool {
+        let aboveKeyboard = keyboardShown && !keyboardShortcutsDismissed
+        return (shortcutsOpen || aboveKeyboard) && !chromeHidden && !drawerOpen && !scaleOpen
+    }
 
     /// The chip itself on screen, not its note in its place: its time runs only then.
     private var clipboardChipOnScreen: Bool {
@@ -1533,7 +1560,8 @@ struct StreamScreen: View {
                             hideThumbnails: PhoneKeyboardLift.offered(phoneArrangement: phone)
                                 ? (defaults.object(forKey: PhoneKeyboardLift.switchKey) == nil ? PhoneKeyboardLift.defaultOn
                                                                                                : defaults.bool(forKey: PhoneKeyboardLift.switchKey))
-                                : nil)
+                                : nil,
+                            portraitTrackpad: portraitTrackpad)
     }
 
     #if DEBUG
@@ -1814,24 +1842,52 @@ struct StreamScreen: View {
     private func landscape(bar plain: BarMetrics, width: CGFloat, fold: FoldInfo, screen: CGSize, hidden: Bool = false,
                            room: CGRect = .zero, preview: Bool = false) -> some View {
         // The book pose (docs/iphone-duo-plan.md, (a)): nothing on the fold's band; elsewhere as before.
-        let (bar, stripWidth) = plain.clearing(fold, width: width)
-        return VStack(spacing: 0) {
-            if !hidden {
-                TopBar(client: client, metrics: bar, stripWidth: stripWidth, drawerOpen: $drawerOpen,
-                       keyboardShown: $keyboardShown,
-                       textScale: $textScale, scaleOpen: $scaleOpen, windowMenu: $windowMenu,
-                       settingsOpen: settingsOpen,
-                       // Apps, Menus, Aa, Keyboard, Desktop, Settings, and the strip. The Mac's sound has no
-                       // button: Send Audio and Mute are the Settings panel's switches (Noah, 2026-10-27).
-                       menusFit: MacMenuButton.fits(width: width - 2 * bar.padding, buttons: 6, buttonWidth: bar.buttonWidth,
-                                                    gap: bar.gap, thumbWidth: bar.thumbWidth),
-                       toggleKeyboard: { overlay.toggleKeyboard() },
-                       setSettings: { setSettings($0, restoreKeyboard: $1) },
-                       menusOpened: menusOpened, menusClosed: menusClosed)
-                    .transition(chromeTransition)
+        let (bar, stripWidth) = plain.fittingShortcuts(width: width).clearing(fold, width: width)
+        let panel = !hidden && !preview && landscapeShortcutsVisible
+        return ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                if !hidden {
+                    TopBar(client: client, metrics: bar, stripWidth: stripWidth.map { max(0, $0 - bar.buttonWidth - bar.gap) },
+                           drawerOpen: $drawerOpen,
+                           keyboardShown: $keyboardShown,
+                           textScale: $textScale, scaleOpen: $scaleOpen, windowMenu: $windowMenu,
+                           settingsOpen: settingsOpen,
+                           menusFit: MacMenuButton.fits(width: width - 2 * bar.padding, buttons: 7, buttonWidth: bar.buttonWidth,
+                                                        gap: bar.gap, thumbWidth: bar.thumbWidth),
+                           toggleKeyboard: { overlay.toggleKeyboard() },
+                           shortcutsOpen: panel,
+                           toggleShortcuts: {
+                               shortcutsOpen = !panel
+                               keyboardShortcutsDismissed = keyboardShown && panel
+                               if shortcutsOpen {
+                                   drawerOpen = false
+                                   closeWindowMenu()
+                               }
+                           },
+                           setSettings: { setSettings($0, restoreKeyboard: $1) },
+                           menusOpened: menusOpened, menusClosed: menusClosed)
+                        .transition(chromeTransition)
+                }
+                contentArea(screen: screen, hidden: hidden, room: room, preview: preview)
             }
-            contentArea(screen: screen, hidden: hidden, room: room, preview: preview)
+            if panel {
+                let width = max(0, (fold.verticalBand?.minX ?? screen.width) - 2 * LandscapeShortcuts.gap)
+                LandscapeShortcutPosition(overlay: overlay, keyboardShown: keyboardShown, width: width,
+                                          usualTop: bar.height + LandscapeShortcuts.gap) {
+                    landscapeShortcuts(screen: screen, width: width).padding(.leading, LandscapeShortcuts.gap)
+                }
+            }
         }
+    }
+
+    private func landscapeShortcuts(screen: CGSize, width: CGFloat) -> some View {
+        let phoneKeys = DuoLayout.phoneArrangement && DuoLayout.of(screen) == .outerLandscape
+        let metrics = phoneKeys ? PortraitMetrics.phone : .regular
+        return KeyRow(metrics: metrics.keyboardRow(caps: LandscapeShortcuts.height),
+                      keys: phoneKeys ? .phone : .full, latched: $latched, keyboardShown: keyboardShown,
+                      send: { client.sendInput($0) }, toggleKeyboard: { overlay.toggleKeyboard() },
+                      showSpotlight: client.active == .desktop)
+            .frame(width: width)
     }
 
     /// `largerKeyboard`: Larger Picture's keyboard on a phone (see `body`), nil otherwise. `hidden`, `room`,
@@ -1845,10 +1901,11 @@ struct StreamScreen: View {
                              settingsOpen: settingsOpen,
                              setSettings: { setSettings($0, restoreKeyboard: $1) },
                              menusOpened: menusOpened, menusClosed: menusClosed,
-                             onPanelSize: { if !preview { panelSize = $0 } },
+                             onPanelSize: { if !preview { portraitPanelSize = $0 } },
                              linkLine: streamLine,
                              linkLineLines: streamLineLines,
                              largerKeyboard: largerKeyboard,
+                             trackpadVisible: portraitTrackpad,
                              zoom: zoom,
                              hidden: hidden, room: room, preview: preview,
                              chromeTransition: chromeTransition,
@@ -1904,7 +1961,7 @@ struct StreamScreen: View {
             .clipShape(streamShape(hidden))
             .overlay(streamShape(hidden).strokeBorder(Color.white.opacity(hidden ? 0 : 0.09), lineWidth: 1))
             // The panel itself, inside the padding: the size the host fits the Mac window to.
-            .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { panelSize = $0 })
+            .onGeometryChange(for: CGSize.self, of: { $0.size }, action: { landscapePanelSize = $0 })
             .tourTarget(.stream)
             // 8 pt all round; full screen, the room (the panel's frame is the room, in this area's space).
             .padding(hidden ? EdgeInsets(top: room.minY, leading: room.minX, bottom: max(0, screen.height - room.maxY),
@@ -2060,7 +2117,7 @@ struct BarMetrics {
     let height: CGFloat
     let padding: CGFloat
     let gap: CGFloat
-    let buttonWidth: CGFloat
+    var buttonWidth: CGFloat
     let buttonHeight: CGFloat
     let buttonSpacing: CGFloat      // between a button's icon and its label
     let thumbWidth: CGFloat
@@ -2070,6 +2127,17 @@ struct BarMetrics {
     let thumbPad: CGFloat
     let thumbFade: Double
     let showsTextSize: Bool
+
+    /// Keep Menus where it fit before the Shortcuts button joined the bar.
+    func fittingShortcuts(width: CGFloat) -> BarMetrics {
+        let available = width - 2 * padding
+        let menusFit = MacMenuButton.fits(width: available, buttons: 6, buttonWidth: buttonWidth, gap: gap, thumbWidth: thumbWidth)
+        let stripRoom = menusFit ? thumbWidth + 16 : 0
+        let count: CGFloat = menusFit ? 7 : 6
+        var fitted = self
+        fitted.buttonWidth = min(buttonWidth, max(44, ((available - stripRoom) / count - gap).rounded(.down)))
+        return fitted
+    }
 
     static let regular = BarMetrics(height: 86, padding: 22, gap: 12,
                                     buttonWidth: 66, buttonHeight: 66, buttonSpacing: 4,
@@ -2082,6 +2150,36 @@ struct BarMetrics {
                                     thumbWidth: 92, thumbHeight: 58, thumbRadius: 9,
                                     thumbSpacing: 14, thumbPad: 10, thumbFade: 0.88,
                                     showsTextSize: true)
+}
+
+/// An overlay keeps the keyboard and shortcut row from changing the Mac's stream viewport.
+private struct LandscapeShortcutPosition<Content: View>: View {
+    @ObservedObject private var keyboard = KeyboardFrameMonitor.shared
+    let overlay: InputOverlayProxy
+    let keyboardShown: Bool
+    let width: CGFloat
+    let usualTop: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            let layout = proxy.frame(in: .global)
+            let area = CGRect(x: layout.minX + LandscapeShortcuts.gap, y: layout.minY, width: width, height: layout.height)
+            let frame = keyboardShown ? keyboard.keyboardFrame(in: overlay.view?.window) : nil
+            let keyboardTop = DuoPosture.keyboardOverlap(frame, in: area).map { $0.minY - area.minY }
+            let top = DuoPosture.keyboardRowTop(above: keyboardTop, screenHeight: proxy.size.height,
+                                               rowHeight: LandscapeShortcuts.height)
+            content().offset(y: top ?? usualTop)
+        }
+    }
+}
+
+/// The landscape shortcuts bar's measures, for its place.
+private enum LandscapeShortcuts {
+    /// The bar is one key cap tall.
+    static let height: CGFloat = PhoneKeyRow.capSide
+    /// Between the bar and the screen's edges, the top bar or the picture.
+    static let gap: CGFloat = 8
 }
 
 private struct TopBar: View {
@@ -2099,6 +2197,8 @@ private struct TopBar: View {
     /// Whether the bar holds the Menus button and still a whole thumbnail (`MacMenuButton.fits`).
     let menusFit: Bool
     let toggleKeyboard: () -> Void
+    let shortcutsOpen: Bool
+    let toggleShortcuts: () -> Void
     /// Opens or closes the Settings panel; the second argument says whether closing puts the
     /// keyboard back (see `StreamScreen.setSettings`).
     let setSettings: (_ open: Bool, _ restoreKeyboard: Bool) -> Void
@@ -2114,6 +2214,11 @@ private struct TopBar: View {
                        setSettings(false, false)
                        withAnimation(.easeOut(duration: 0.18)) { drawerOpen.toggle() }
                    })
+
+            button(open: shortcutsOpen, symbol: "command", label: "Shortcuts",
+                   accessibilityLabel: shortcutsOpen ? "Hide shortcuts" : "Show shortcuts",
+                   action: toggleShortcuts)
+                .disabled(scaleOpen)
 
             WindowStrip(client: client, width: metrics.thumbWidth, height: metrics.thumbHeight,
                         radius: metrics.thumbRadius, spacing: metrics.thumbSpacing,

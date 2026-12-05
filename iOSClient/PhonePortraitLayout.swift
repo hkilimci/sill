@@ -111,6 +111,7 @@ struct PhonePortraitLayout: Equatable {
     /// Larger Picture's keyboard: the software keyboard's height the rows are kept above, which makes
     /// this the Larger Picture arrangement; nil for the standard one.
     let keyboard: CGFloat?
+    let trackpadVisible: Bool
     /// The picture's pane: the frame the video is drawn in, aspect-fit, and the viewport the Mac
     /// fits windows to. With Larger Picture, the picture's room: the viewport still, but the frame is
     /// the picture's own shape inside it (`pane(video:)`).
@@ -157,6 +158,8 @@ struct PhonePortraitLayout: Equatable {
 
     /// Whether this is the Larger Picture arrangement (no thumbnails' row).
     var largerPicture: Bool { keyboard != nil }
+    /// A layout without the pad has room for the app list above the controls.
+    var drawerAboveControls: Bool { largerPicture || !trackpadVisible }
 
     /// Everything but the picture and the trackpad, top to bottom: 240 pt.
     static var fixedHeight: CGFloat {
@@ -172,13 +175,13 @@ struct PhonePortraitLayout: Equatable {
 
     /// `keyboard`: Larger Picture above a software keyboard this tall (`PhonePortraitLayout.keyboard(for:…)`),
     /// or nil for the standard arrangement.
-    init(size: CGSize, keyboard: CGFloat? = nil) {
+    init(size: CGSize, keyboard: CGFloat? = nil, trackpadVisible: Bool = true) {
         self.size = size
         self.keyboard = keyboard
+        self.trackpadVisible = trackpadVisible
         let width = size.width, height = size.height
 
-        // The picture: full width less the margins, 16:10, unless the trackpad would drop under
-        // its least height; then the picture gives way (to nothing, at worst).
+        // With the pad, fit a 16:10 pane above it. Without it, use all the space above the controls.
         let pictureWidth = max(0, width - 2 * Self.margin)
         let natural = (pictureWidth / Self.aspect).rounded(.down)
         let pictureHeight = min(natural, max(0, height - Self.fixedHeight - Self.minTrackpad))
@@ -186,7 +189,10 @@ struct PhonePortraitLayout: Equatable {
         // keyboard's footprint is never less than the least trackpad and its margin.
         let footprint = keyboard.map { max($0, Self.minTrackpad + Self.bottom) }
         let largerHeight = footprint.map { max(0, (height - $0 - Self.largerFixedHeight).rounded(.down)) }
-        picture = CGRect(x: Self.margin, y: Self.margin, width: pictureWidth, height: largerHeight ?? pictureHeight)
+        let controlsHeight = footprint == nil ? Self.fixedHeight - Self.rowGap
+            : Self.largerFixedHeight - Self.keyboardClearance + Self.bottom
+        let paneHeight = trackpadVisible ? (largerHeight ?? pictureHeight) : max(0, height - controlsHeight)
+        picture = CGRect(x: Self.margin, y: Self.margin, width: pictureWidth, height: paneHeight)
 
         // Row 1: five equal buttons across the row, `gap` apart, centred in their band.
         let rowWidth = max(0, width - 2 * Self.side)
@@ -222,9 +228,12 @@ struct PhonePortraitLayout: Equatable {
 
         // The trackpad: the rest, to `bottom` above the screen's edge. With Larger Picture the
         // keyboard's footprint, from its top (`keyboardClearance` under the key row).
-        var padTop = keys.maxY + Self.rowGap
-        if let footprint { padTop = max(keys.maxY + Self.keyboardClearance, height - footprint) }
-        trackpad = CGRect(x: Self.side, y: padTop, width: rowWidth, height: max(0, height - Self.bottom - padTop))
+        var padTop = keys.maxY + (trackpadVisible ? Self.rowGap : 0)
+        if trackpadVisible {
+            if let footprint { padTop = max(keys.maxY + Self.keyboardClearance, height - footprint) }
+        }
+        trackpad = CGRect(x: Self.side, y: padTop, width: rowWidth,
+                          height: trackpadVisible ? max(0, height - Self.bottom - padTop) : 0)
         trackpadSpan = trackpad.width / Self.aspect
 
         // The ruler, centred on Aa: as wide as the room between Aa's centre and the row's leading
@@ -238,7 +247,7 @@ struct PhonePortraitLayout: Equatable {
         // search field brings) would leave only the search field in view there.
         let panelTop = row1.maxY + Self.panelGap
         let panelHeight = max(0, height - Self.bottom - panelTop)
-        if footprint == nil {
+        if footprint == nil && trackpadVisible {
             drawer = CGRect(x: Self.side, y: panelTop, width: rowWidth, height: panelHeight)
         } else {
             drawer = CGRect(x: Self.side, y: Self.margin, width: rowWidth, height: max(0, row1.minY - Self.panelGap - Self.margin))
@@ -255,7 +264,11 @@ struct PhonePortraitLayout: Equatable {
     /// shape taller than the room, as tall as the room and centred across it. Whole points, rounded
     /// down past a hundredth of a point, so a window the Mac fitted to the room fills it exactly.
     func pane(video: CGSize) -> CGRect {
-        guard largerPicture, picture.width > 0, picture.height > 0 else { return picture }
+        largerPicture ? Self.fitPicture(in: picture, video: video) : picture
+    }
+
+    static func fitPicture(in picture: CGRect, video: CGSize) -> CGRect {
+        guard picture.width > 0, picture.height > 0 else { return picture }
         let known = video.width > 0 && video.height > 0
         let (w, h) = known ? (video.width, video.height) : (Self.aspect, 1)
         let tall = picture.width * h / w
