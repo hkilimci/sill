@@ -581,8 +581,10 @@ do {
 // MARK: - Aa's detents (issue #179): Off is a detent of its own, and leaving it for a scale or back is a fit
 check("text scale: with Off offered the ruler is Off, 0.5, 0.75, 1, 1.25, 1.5", TextScale.detents(offered: true) == [0.25, 0.5, 0.75, 1.0, 1.25, 1.5])
 check("text scale: without Off (the virtual display) it is the five scales", TextScale.detents(offered: false) == [0.5, 0.75, 1.0, 1.25, 1.5])
-check("text scale: an untouched Aa (no scale) sits on Off, so it no longer reads 1×", TextScale.position(of: nil, offered: true) == TextScale.off)
-check("text scale: an untouched Aa without Off sits on 1×", TextScale.position(of: nil, offered: false) == 1.0)
+check("text scale: a new session starts at 1× even when Off is available", TextScale.defaultScale == 1.0
+      && TextScale.position(of: TextScale.defaultScale, offered: true) == 1.0)
+check("text scale: choosing no scale selects the Off detent", TextScale.position(of: nil, offered: true) == TextScale.off)
+check("text scale: no scale sits on 1× where Off isn't available", TextScale.position(of: nil, offered: false) == 1.0)
 check("text scale: a scale sits on its own detent", TextScale.position(of: 1.25, offered: true) == 1.25)
 check("text scale: Off stands for no scale; a scale for itself", TextScale.scale(at: TextScale.off) == nil && TextScale.scale(at: 1.0) == 1.0 && TextScale.scale(at: 0.5) == 0.5)
 check("text scale: 1× and Off are told apart in the title", TextScale.title(at: 1.0) == "1×" && TextScale.title(at: TextScale.off) == "Off")

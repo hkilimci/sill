@@ -322,5 +322,16 @@ for rule in grid {
     check("grid (\(lifts) placements): \(rule.name)" + (rule.firstFailure.map { " — first failure at \($0)" } ?? ""), rule.firstFailure == nil)
 }
 
+for tuck in [false, true] {
+    let layout = L(size: CGSize(width: 393, height: 802), trackpadVisible: false)
+    let keyboardTop: CGFloat = 501
+    let k = K(layout, glass: keyboardTop, tuck: tuck)
+    check("no trackpad: the keys lift clear of the keyboard (hide thumbnails \(tuck))",
+          k.keys.maxY <= keyboardTop - L.keyboardClearance && k.trackpad.height == 0
+          && k.room.height < layout.picture.height && k.drawer.maxY < k.row1.minY)
+    check("no trackpad: a 16:10 video uses all 377 pt of width above the keyboard (hide thumbnails \(tuck))",
+          k.frame(video: CGSize(width: 1600, height: 1000)) == CGRect(x: 8, y: 8, width: 377, height: 235))
+}
+
 print("\(passes) passed, \(fails) failed")
 exit(fails == 0 ? 0 : 1)

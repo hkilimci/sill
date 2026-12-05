@@ -65,6 +65,19 @@ struct KeyModifiers: OptionSet {
     }
 }
 
+/// The Mac's Edit commands, using the Mac's clipboard through its ordinary keyboard shortcuts.
+enum EditingShortcut {
+    case copy, paste, selectAll
+
+    var events: [InputEvent] {
+        switch self {
+        case .copy: return KeyChord.press(0x06, with: .command) // C
+        case .paste: return KeyChord.paste
+        case .selectAll: return KeyChord.press(0x04, with: .command) // A
+        }
+    }
+}
+
 enum KeyChord {
     /// One key with `modifiers`, as a keyboard sends it: each modifier's own key down, the key down
     /// and up carrying them all, each modifier's key up (`modifiersDown`, `modifiersUp`). With nothing

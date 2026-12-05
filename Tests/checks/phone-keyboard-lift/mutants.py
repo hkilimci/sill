@@ -48,7 +48,7 @@ MUTANTS = {
                                                    "let padTop = layout.trackpad.minY"),
     "P2 the trackpad not following the tucked key row": ("let padTop = tucked || lifted > 0 ?", "let padTop = lifted > 0 ?"),
     "P3 the trackpad against the key row": ("? keys.maxY + L.rowGap : layout.trackpad.minY", "? keys.maxY : layout.trackpad.minY"),
-    "P4 the trackpad to the screen's foot": ("height: max(0, height - L.bottom - padTop))", "height: max(0, height - padTop))"),
+    "P4 the trackpad to the screen's foot": ("layout.trackpadVisible ? max(0, height - L.bottom - padTop) : 0", "layout.trackpadVisible ? max(0, height - padTop) : 0"),
     "D1 Larger Picture's drawer lifted, not shortened": ("drawer = CGRect(x: layout.drawer.minX, y: layout.drawer.minY, width: layout.drawer.width,\n                            height: max(0, layout.drawer.height - lift))",
                                                          "drawer = CGRect(x: layout.drawer.minX, y: layout.drawer.minY - lift, width: layout.drawer.width,\n                            height: layout.drawer.height)"),
     "D2 the standard drawer not reaching down": ("height: layout.drawer.height + lift)", "height: layout.drawer.height)"),

@@ -8,9 +8,7 @@ os.makedirs(OUT, exist_ok=True)
 SRC = os.path.join(ROOT, "iOSClient/PhoneKeyRow.swift")
 LAYOUT = os.path.join(ROOT, "iOSClient/PhonePortraitLayout.swift")
 orig = open(SRC).read()
-WIDTH = "max(0, (rowWidth - CGFloat(whole) * gap) / (CGFloat(whole) + PhoneKeyRow.peek))"
-LOOP = "while whole > 1, Self.capWidth(whole: whole, rowWidth: rowWidth, gap: gap) < PhoneKeyRow.minCapWidth {"
-CONTENT = "var content: CGFloat { CGFloat(count) * capWidth + CGFloat(max(0, count - 1)) * gap }"
+CONTENT = "CGFloat(count) * PhoneKeyRow.capSide + CGFloat(max(0, count - 1)) * gap"
 MUTANTS = [
     # K1 the switch.
     ("M1 Arrow Keys on by default", "static let arrowKeysDefault = false", "static let arrowKeysDefault = true"),
@@ -24,30 +22,16 @@ MUTANTS = [
         "static func capCount(arrowKeys: Bool) -> Int { named + arrows }"),
     ("M7 the arrows only with the switch off", "static func capCount(arrowKeys: Bool) -> Int { arrowKeys ? named + arrows : named }",
         "static func capCount(arrowKeys: Bool) -> Int { arrowKeys ? named : named + arrows }"),
-    ("M8 the row scrolls with the switch off", "static func scrolls(arrowKeys: Bool) -> Bool { arrowKeys }",
-        "static func scrolls(arrowKeys: Bool) -> Bool { true }"),
     ("M9 the arrows start at shift", "static var firstArrow: Int { named }", "static var firstArrow: Int { named - 1 }"),
-    # K3 the row that scrolls.
-    ("M10 caps down to 40 pt", "static let minCapWidth: CGFloat = 44", "static let minCapWidth: CGFloat = 40"),
-    ("M11 seven whole at most", "static let maxWhole = 6", "static let maxWhole = 7"),
-    ("M12 five whole at most", "static let maxWhole = 6", "static let maxWhole = 5"),
-    ("M13 half of the next cap shows", "static let peek: CGFloat = 0.6", "static let peek: CGFloat = 0.5"),
-    ("M14 a gap short in the row", WIDTH, "max(0, (rowWidth - CGFloat(whole - 1) * gap) / (CGFloat(whole) + PhoneKeyRow.peek))"),
-    ("M15 no peek in the row", WIDTH, "max(0, (rowWidth - CGFloat(whole) * gap) / CGFloat(whole))"),
-    ("M16 never fewer whole (the old 37 pt caps at 320 pt)", LOOP,
-        "while whole > 1, Self.capWidth(whole: whole, rowWidth: rowWidth, gap: gap) < 0 {"),
-    ("M17 a cap of exactly 44 pt dropped", LOOP,
-        "while whole > 1, Self.capWidth(whole: whole, rowWidth: rowWidth, gap: gap) <= PhoneKeyRow.minCapWidth {"),
-    ("M18 two fewer at a time", "                whole -= 1\n", "                whole -= 2\n"),
-    # K4 its ends.
-    ("M19 the content without its gaps", CONTENT, "var content: CGFloat { CGFloat(count) * capWidth }"),
-    ("M20 a gap too many in the content", CONTENT, "var content: CGFloat { CGFloat(count) * capWidth + CGFloat(count) * gap }"),
+    # K3–K4 the square keys and scrolling.
+    ("M10 keys down to 32 pt", "static let capSide: CGFloat = 40", "static let capSide: CGFloat = 32"),
+    ("M19 the content without its gaps", CONTENT, "CGFloat(count) * PhoneKeyRow.capSide"),
+    ("M20 a gap too many in the content", CONTENT, "CGFloat(count) * PhoneKeyRow.capSide + CGFloat(count) * gap"),
     ("M21 it scrolls a cap past its end", "var maxScroll: CGFloat { max(0, content - rowWidth) }",
-        "var maxScroll: CGFloat { max(0, content - rowWidth + capWidth) }"),
-    ("M22 a cap's place without the gaps", "CGFloat(index) * (capWidth + gap) - scrolled", "CGFloat(index) * capWidth - scrolled"),
+        "var maxScroll: CGFloat { max(0, content - rowWidth + PhoneKeyRow.capSide) }"),
     # K5 the fades.
-    ("M23 the fade without the gap", "var fadeWidth: CGFloat { PhoneKeyRow.peek * capWidth + gap }",
-        "var fadeWidth: CGFloat { PhoneKeyRow.peek * capWidth }"),
+    ("M23 the fade without the gap", "var fadeWidth: CGFloat { 0.4 * PhoneKeyRow.capSide + gap }",
+        "var fadeWidth: CGFloat { 0.4 * PhoneKeyRow.capSide }"),
     ("M24 the fade past half the row", "rowWidth > 0 ? min(0.5, fadeWidth / rowWidth) : 0", "rowWidth > 0 ? fadeWidth / rowWidth : 0"),
     ("M25 a fade on a row of no width", "rowWidth > 0 ? min(0.5, fadeWidth / rowWidth) : 0", "min(0.5, fadeWidth / rowWidth)"),
     ("M26 the leading edge fades at rest", "func fadesLeading(scrolled: CGFloat) -> Bool { scrolled > 0.5 }",
