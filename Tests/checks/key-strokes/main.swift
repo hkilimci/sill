@@ -1702,6 +1702,13 @@ check(ksCommand == command && ksShift == shift && ksControl == control && ksOpti
 // The Spotlight key: ⌘'s own key down, Space down and up with command, ⌘ up with nothing.
 check(KeyChord.spotlight == [key(uLCmd, true, command), key(uSpace, true, command), key(uSpace, false, command), key(uLCmd, false, 0)],
       "the Spotlight key sends \(KeyChord.spotlight)")
+for (shortcut, usage, macKey): (EditingShortcut, UInt16, UInt16) in [(.copy, 0x06, 8), (.paste, 0x19, 9), (.selectAll, 0x04, 0)] {
+    var mac = Mac()
+    mac.send(shortcut.events + tap, from: Conn())
+    check(shortcut.events == [key(uLCmd, true, command), key(usage, true, command), key(usage, false, command), key(uLCmd, false, 0)]
+          && mac.log.contains(.key(macKey, true, command)) && mac.log.last == .pointer(0) && mac.down.isEmpty,
+          "\(shortcut) sends the complete Mac editing shortcut and releases Command")
+}
 // The clipboard's ⌘V after a Paste's receipt (paste right away, docs/clipboard-plan.md): the same shape,
 // V for Space; on this Mac command for V alone and nothing held after, nor on a Mac from before
 // 2026-09-27 (which posts each key's flags as they come), and ⌘'s up is the one up checked.

@@ -17,6 +17,8 @@ import Foundation
 ///
 /// Pure: the control (StreamScreen's `TextScaleControl`) and the host both ask here.
 public enum TextScale {
+    /// The scale selected at the start of a new stream session.
+    public static let defaultScale = 1.0
     /// Where the ruler puts "Off": one 0.25 step below the smallest scale.
     public static let off = 0.25
     /// The scales, 0.5× to 1.5× in 0.25 steps.
@@ -26,7 +28,7 @@ public enum TextScale {
     public static func detents(offered: Bool) -> [Double] { offered ? [off] + scales : scales }
 
     /// Where `scale` sits on the ruler: its own value, or Off's place for nil when Off is offered,
-    /// else 1× (an untouched Aa without Off is at 1×).
+    /// else 1× when the host doesn't offer Off.
     public static func position(of scale: Double?, offered: Bool) -> Double { scale ?? (offered ? off : 1.0) }
 
     /// The scale a detent stands for: nil for Off.

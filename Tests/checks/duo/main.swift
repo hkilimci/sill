@@ -127,6 +127,13 @@ func flat(_ aspect: CGFloat, _ s: CGSize = upright) -> DuoPosture.PortraitSplit 
     DuoPosture.portraitSplit(s, .known(nil), aspect: aspect, controls: controls)
 }
 check(flat(1.6) == .init(picture: 424, controls: 424), "16:10: 653×408 and its 8 pt")
+for fold: FoldInfo in [.inferred, .known(nil)] {
+    let noPad = DuoPosture.portraitSplit(upright, fold, aspect: 1.6, controls: controls, trackpadVisible: false)
+    check(noPad.picture == upright.height - controls && noPad.controls == noPad.picture,
+          "no trackpad: an unfolded portrait pane fills the height above the controls")
+}
+check(DuoPosture.portraitSplit(upright, .known(laptopFold), aspect: 1.6, controls: controls, trackpadVisible: false)
+      == .init(picture: 455, controls: 496), "no trackpad: the picture and controls still clear the physical fold")
 check(flat(1512.0 / 982) == .init(picture: 440, controls: 440), "a MacBook's Desktop, 1512×982")
 check(flat(16.0 / 9) == .init(picture: 383, controls: 383), "16:9")
 check(flat(4.0 / 3) == .init(picture: 506, controls: 506), "4:3")
@@ -578,6 +585,48 @@ check(standIn(glass(640, read: english)) == row(500, 51) && standIn(glass(640, r
       "folded from open flat with the keyboard up: as read")
 // Open flat (no fold across; the controls from the picture pane's foot): the row 4 pt above the glass, 51 pt.
 check(DuoPosture.keyboardRowFlat == 51 && DuoPosture.keyboardRowGlassGap == 4, "open flat: 51 pt caps, 4 above the glass")
+check(DuoPosture.keyboardRowTop(above: 220, screenHeight: 380, rowHeight: 60) == 154,
+      "a landscape shortcut panel clears the top of the docked keyboard")
+check(DuoPosture.keyboardRowTop(above: 740, screenHeight: 1100, rowHeight: 51) == 683,
+      "a portrait shortcut row follows the keyboard even when the trackpad is hidden")
+check(DuoPosture.keyboardRowTop(above: nil, screenHeight: 380, rowHeight: 60) == nil
+      && DuoPosture.keyboardRowTop(above: 381, screenHeight: 380, rowHeight: 60) == nil
+      && DuoPosture.keyboardRowTop(above: 65, screenHeight: 380, rowHeight: 60) == nil,
+      "a keyboard row is placed only for a visible keyboard with room above it")
+let insetLayout = rect(100, 120, 600, 420)
+check(DuoPosture.keyboardOverlap(rect(0, 400, 1024, 300), in: insetLayout) == rect(100, 400, 600, 140),
+      "the reported keyboard only covers the intersection with the window layout")
+check(DuoPosture.keyboardOverlap(rect(700, 350, 250, 150), in: insetLayout) == nil
+      && DuoPosture.keyboardOverlap(rect(100, 540, 600, 200), in: insetLayout) == nil
+      && DuoPosture.keyboardOverlap(nil, in: insetLayout) == nil,
+      "a keyboard beside or below the window has no overlap")
+// The portrait viewport is the full room above the keys. The old frame fits while the Mac resizes.
+let portraitPane = CGSize(width: 728, height: 970)
+let keyboardViewport = DuoPosture.pictureRoomAboveKeyboard(pane: portraitPane, clearBottom: 705)
+check(keyboardViewport == CGSize(width: 728, height: 705),
+      "portrait keyboard: ask the Mac for the full pane width at the reduced height")
+check(DuoPosture.pictureAboveKeyboard(pane: portraitPane, clearBottom: 705, video: CGSize(width: 1118, height: 1410))
+        == CGRect(x: 84, y: 0, width: 559, height: 705),
+      "portrait keyboard: the old aspect fits until the resized window arrives")
+check(DuoPosture.pictureAboveKeyboard(pane: portraitPane, clearBottom: 705, video: CGSize(width: 1456, height: 1410))
+        == CGRect(x: 0, y: 0, width: 728, height: 705),
+      "portrait keyboard: the resized window fills the room without side gaps")
+check(DuoPosture.pictureRoomAboveKeyboard(pane: portraitPane, clearBottom: nil) == portraitPane,
+      "portrait keyboard: closing it restores the viewport")
+check(DuoPosture.pictureAboveKeyboard(pane: CGSize(width: 1164, height: 700), clearBottom: 300,
+                                      video: CGSize(width: 2328, height: 1400)) == CGRect(x: 333, y: 0, width: 498, height: 300),
+      "keyboard up: the window shrinks to its own shape above the keyboard, centred across, from the top")
+check(DuoPosture.pictureAboveKeyboard(pane: CGSize(width: 1000, height: 500), clearBottom: 250, video: .zero)
+      == CGRect(x: 250, y: 0, width: 500, height: 250), "keyboard up before the first frame: the pane's own shape")
+check(DuoPosture.pictureAboveKeyboard(pane: CGSize(width: 1000, height: 700), clearBottom: 600,
+                                      video: CGSize(width: 2000, height: 800)) == CGRect(x: 0, y: 0, width: 1000, height: 400),
+      "keyboard up under a letterboxed picture that already clears it: as wide as before, only moved up")
+check(DuoPosture.pictureAboveKeyboard(pane: CGSize(width: 1000, height: 700), clearBottom: -10,
+                                      video: CGSize(width: 2000, height: 1400)) == CGRect(x: 500, y: 0, width: 0, height: 0),
+      "a keyboard over the whole pane leaves no picture rather than one under it")
+check(DuoPosture.pictureAboveKeyboard(pane: CGSize(width: 1000, height: 700), clearBottom: nil, video: CGSize(width: 2000, height: 1400)) == nil
+      && DuoPosture.pictureAboveKeyboard(pane: CGSize(width: 1000, height: 700), clearBottom: 700, video: CGSize(width: 2000, height: 1400)) == nil,
+      "no keyboard, or one under the pane: the picture as it is")
 let flat = FoldInfo.known(nil)
 check(standIn(at(640), controls: 424, fold: flat) == nil, "open flat, the English keyboard at 640 under 16:10's controls (424 + 148): as they are")
 check(standIn(at(553), controls: 424, fold: flat) == row(498, 51), "open flat, the emoji keyboard at 553: the row 498–549")

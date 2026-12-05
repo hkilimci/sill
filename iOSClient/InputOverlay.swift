@@ -32,8 +32,6 @@ final class InputOverlayView: UIView, UITextInput, UIGestureRecognizerDelegate {
     private var askedAutomatic: Bool?
     /// The input view while the hardware keyboard holds the keyboard: nothing, zero tall.
     private lazy var emptyInputView = UIView(frame: .zero)
-    /// The assistant item's groups, put back when the person's own keyboard holds it.
-    private var assistantGroups: (leading: [UIBarButtonItemGroup], trailing: [UIBarButtonItemGroup])?
 
     /// Modifiers the portrait key row is holding down for the next keystroke. Empty in landscape
     /// unless the user latched one before rotating.
@@ -148,6 +146,10 @@ final class InputOverlayView: UIView, UITextInput, UIGestureRecognizerDelegate {
         backgroundColor = .clear
         isOpaque = false
         isMultipleTouchEnabled = true
+        // The stream already offers its own shortcut bar. Omit the iPad keyboard's edit controls.
+        let assistant = inputAssistantItem
+        assistant.leadingBarButtonGroups = []
+        assistant.trailingBarButtonGroups = []
 
         // Every finger recognizer is direct-touch only. Two reasons: a Pencil drag must never also
         // scroll, and a recognizer that does not track a touch does not cancel it, so Pencil touches
@@ -972,7 +974,7 @@ final class InputOverlayView: UIView, UITextInput, UIGestureRecognizerDelegate {
     /// hardware keyboard's (no keyboard drawn).
     func setHoldsForHardwareKeyboard(_ automatic: Bool) {
         guard automatic != holdsForHardwareKeyboard else { return }
-        applyInputViews(automatic: automatic)
+        holdsForHardwareKeyboard = automatic
         if isFirstResponder { reloadInputViews() }
     }
 
@@ -980,7 +982,7 @@ final class InputOverlayView: UIView, UITextInput, UIGestureRecognizerDelegate {
         // Before UIKit reads `inputView`: what this holding is, asked or (UIKit's own) as the rule says.
         let automatic = askedAutomatic ?? (keyboardProxy?.unpromptedKindIsAutomatic(for: self) ?? false)
         let before = holdsForHardwareKeyboard
-        applyInputViews(automatic: automatic)
+        holdsForHardwareKeyboard = automatic
         let became = super.becomeFirstResponder()
         if became {
             #if DEBUG
@@ -993,7 +995,7 @@ final class InputOverlayView: UIView, UITextInput, UIGestureRecognizerDelegate {
             KeyboardFrameMonitor.shared.holds(self, true)
             KeyboardFrameMonitor.shared.modeChanged(to: textInputMode?.primaryLanguage)
         } else {
-            applyInputViews(automatic: before)
+            holdsForHardwareKeyboard = before
         }
         return became
     }
@@ -1011,7 +1013,7 @@ final class InputOverlayView: UIView, UITextInput, UIGestureRecognizerDelegate {
 
     /// Nothing drawn while the hardware keyboard holds the keyboard: an empty input view (iPadOS then
     /// shows no software keyboard, even for a keyboard it counts as gone a moment before GameController
-    /// does) and no assistant groups; the system keyboard and its groups for the person's own.
+    /// does); the system keyboard when the person opens it.
     override var inputView: UIView? { holdsForHardwareKeyboard ? emptyInputView : nil }
 
     #if DEBUG
@@ -1043,19 +1045,6 @@ final class InputOverlayView: UIView, UITextInput, UIGestureRecognizerDelegate {
     var isComposingText: Bool { composition.isComposing }
 
 
-
-    private func applyInputViews(automatic: Bool) {
-        holdsForHardwareKeyboard = automatic
-        let item = inputAssistantItem
-        if automatic {
-            if assistantGroups == nil { assistantGroups = (item.leadingBarButtonGroups, item.trailingBarButtonGroups) }
-            item.leadingBarButtonGroups = []
-            item.trailingBarButtonGroups = []
-        } else if let groups = assistantGroups {
-            item.leadingBarButtonGroups = groups.leading
-            item.trailingBarButtonGroups = groups.trailing
-        }
-    }
 
     // MARK: Esc (#67)
 
@@ -1694,12 +1683,22 @@ final class KeyboardFrameMonitor: ObservableObject {
     @Published private(set) var frame: CGRect? = nil
     /// The keyboard as Sill last read it (a look or a reload's report), until the keyboard goes.
     @Published private(set) var read: CGRect? = nil
+    private weak var reportedScreen: UIScreen?
     /// No reading yet and one on its way (a reload, after a show where looks tell nothing): from the change
     /// until the reading or DuoPosture.keyboardSettle, nothing stands in, so the toggle does not flash.
     @Published private(set) var settling = false
     /// Readings are wanted (the laptop pose with the person's keyboard up), as the stream screen last said:
     /// until it says so, its first render there counts as settling.
     @Published private(set) var readingsWanted = false
+
+    /// UIKit reports keyboard frames in screen coordinates. The layouts measure in their own window.
+    func keyboardFrame(in window: UIWindow?, fromReading: Bool = false) -> CGRect? {
+        guard let window, let rect = fromReading ? read : frame else { return nil }
+        let screen = reportedScreen ?? window.screen
+        guard screen === window.screen else { return nil }
+        return window.convert(rect, from: screen.coordinateSpace)
+    }
+
     /// After a fold: the frame UIKit reported before it, which its reports go on giving for a while.
     private var staleFrame: CGRect? = nil
     private var staleUntil: Double = 0
@@ -1925,7 +1924,7 @@ final class KeyboardFrameMonitor: ObservableObject {
             for _ in 0..<6 {
                 var next: [UIView] = []
                 for view in level where !view.isHidden && view.alpha > 0 {
-                    frames.append(view.convert(view.bounds, to: nil))
+                    frames.append(view.convert(view.bounds, to: scene.screen.coordinateSpace))
                     next.append(contentsOf: view.subviews)
                 }
                 level = next
@@ -2067,7 +2066,10 @@ final class KeyboardFrameMonitor: ObservableObject {
         }
         let wasUp = frame != nil
         let update = {
-            if now != self.frame { self.frame = now }
+            let screen = note.object as? UIScreen
+            let screenChanged = self.reportedScreen !== screen
+            self.reportedScreen = screen
+            if now != self.frame || screenChanged { self.frame = now }
             if !hiding {
                 let did = note.name == UIResponder.keyboardDidShowNotification || note.name == UIResponder.keyboardDidChangeFrameNotification
                 let kind: DuoPosture.KeyboardChange = duration > 0 ? (did ? .animated : .animating(duration)) : .other

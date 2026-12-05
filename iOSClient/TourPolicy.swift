@@ -211,6 +211,7 @@ struct TourFeatures: Equatable {
     /// This iPhone's Hide Thumbnails While Typing (PhoneKeyboardLift, off unless turned on): nil where it is
     /// not offered (an iPad).
     var hideThumbnails: Bool? = nil
+    var portraitTrackpad = true
 }
 
 struct TourCopy: Equatable {
@@ -692,11 +693,16 @@ enum TourPolicy {
             rows.append(row("xmark.circle", [strong("Disconnect"), plain(" is at the bottom of Settings.")]))
             rows.append(row("questionmark.circle", [strong(takeTourTitle), plain(" and "), strong(whatsNewTitle), plain(" are there too.")]))
             if layout == .landscape {
-                let turn = keysOnItsSide ? "Turn your \(device) on its side" : "Hold your \(device) upright"
-                rows.append(row(iPad ? "ipad" : "iphone", [strong(turn), plain(" for a trackpad and keys.")]))
+                rows.append(row("command", [strong("Shortcuts"), plain(" opens the row of Mac keys.")]))
             }
             return TourCopy(title: "Settings", subtitle: "\(mac)’s settings, then this \(device)’s.", rows: rows, hint: settingsHint)
         case .laptop:
+            if !features.portraitTrackpad {
+                let hint = layout == .phone && thumbnails ? "Under the windows." : "Below the bar."
+                let editing = voiceOver ? "Use the Show Editing Shortcuts action for Copy, Paste, and Select All."
+                    : "Swipe the key row for Copy, Paste, and Select All."
+                return TourCopy(title: "Keys", subtitle: nil, rows: [row("command", [plain(editing)])], hint: hint)
+            }
             var rows: [TourRow]
             if voiceOver {
                 rows = [row("command", [strong("cmd, opt, ctrl and shift"), plain(" stay on for the next key: cmd, then C, copies.")],
