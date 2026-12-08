@@ -281,11 +281,7 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         panel.onDone = { ui.closeSettings() }
         panel.onDisconnect = { app.client.disconnect(); finish() }
         panel.onKeepScreenOn = { on -> prefs.edit().putString(KEEP_SCREEN_ON, if (on) "1" else "0").apply(); applyKeepScreenOn(); refreshPanel() }
-        panel.onPortraitTrackpad = { on ->
-            prefs.edit().putBoolean("Sill.portraitTrackpad", on).apply()
-            refreshPanel()
-            relayout()
-        }
+        panel.onPortraitTrackpad = ::setPortraitTrackpad
         applyKeepScreenOn()
         pad.tracker.latched = { ui.state.latched }
         pad.tracker.onLatchSpent = { ui.latch(0) }
@@ -515,8 +511,9 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
             else -> emptyList()
         }
         shortcuts.forEachIndexed { i, bar ->
-            val (room, keys) = rows.getOrNull(i) ?: run { root.place(bar, null); return@forEachIndexed }
-            bar.update(keys, ui.state.latched, state.keyboardShown)
+            val (room, rowKeys) = rows.getOrNull(i) ?: run { root.place(bar, null); return@forEachIndexed }
+            val keys = if (i == 0) listOf(KeyRow.Key.Trackpad) + rowKeys else rowKeys
+            bar.update(keys, state.latched, state.keyboardShown, portraitTrackpad)
             root.place(bar, box(ShortcutBar.centred(room, keys)))
         }
         return rows.firstOrNull()?.first?.minY?.takeIf { keyboardTop != null }
@@ -653,6 +650,10 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
 
     private fun tapKey(k: KeyRow.Key) {
         if (k == KeyRow.Key.Keyboard) { ui.tapKeyboard(); return }
+        if (k == KeyRow.Key.Trackpad) {
+            setPortraitTrackpad(!portraitTrackpad)
+            return
+        }
         val (events, latch) = KeyRow.tap(k, ui.state.latched)
         events.forEach { session?.input(it) }
         ui.latch(latch)
@@ -692,6 +693,13 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
     private val prefs by lazy { getSharedPreferences("sill", Context.MODE_PRIVATE) }
     /** On unless turned off: this screen exists only while connected, so it is "while connected". */
     private val portraitTrackpad get() = prefs.getBoolean("Sill.portraitTrackpad", true)
+
+    private fun setPortraitTrackpad(on: Boolean) {
+        prefs.edit().putBoolean("Sill.portraitTrackpad", on).apply()
+        if (!on) pad.tracker.cancel()
+        refreshPanel()
+        relayout()
+    }
 
     private val keepScreenOn get() = prefs.getString(KEEP_SCREEN_ON, null) != "0"
 

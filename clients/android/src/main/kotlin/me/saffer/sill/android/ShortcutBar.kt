@@ -29,7 +29,7 @@ internal class ShortcutBar(context: Context, private val dp: Dp, private val onT
         addView(row)
     }
 
-    fun update(keys: List<KeyRow.Key>, latched: Long, keyboard: Boolean) {
+    fun update(keys: List<KeyRow.Key>, latched: Long, keyboard: Boolean, portraitTrackpad: Boolean) {
         if (keys != shown) {
             shown = keys
             row.removeAllViews()
@@ -47,6 +47,7 @@ internal class ShortcutBar(context: Context, private val dp: Dp, private val onT
             cap.lit = when (val key = cap.key) {
                 is KeyRow.Key.Modifier -> latched and key.bit != 0L
                 KeyRow.Key.Keyboard -> keyboard
+                KeyRow.Key.Trackpad -> portraitTrackpad
                 else -> false
             }
         }

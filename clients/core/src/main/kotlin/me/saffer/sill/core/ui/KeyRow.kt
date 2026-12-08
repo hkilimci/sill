@@ -20,6 +20,7 @@ object KeyRow {
         data class Modifier(val title: String, val bit: Long, override val label: String) : Key()
         data class Editing(val title: String, val usage: Int) : Key() { override val label = title }
         data object Keyboard : Key() { override val label = "Show the keyboard" }
+        data object Trackpad : Key() { override val label = "Portrait Trackpad" }
         data object Spotlight : Key() { override val label = "Open Spotlight on the Mac" }
     }
 
@@ -86,7 +87,7 @@ object KeyRow {
         is Key.Arrow -> press(key.usage, latched) to 0L
         is Key.Editing -> press(key.usage, Modifiers.COMMAND) to 0L
         is Key.Modifier -> emptyList<InputEvent>() to toggle(latched, key)
-        Key.Keyboard -> emptyList<InputEvent>() to latched
+        Key.Keyboard, Key.Trackpad -> emptyList<InputEvent>() to latched
         Key.Spotlight -> spotlight to 0L
     }
 }

@@ -278,6 +278,7 @@ class KeyCapView(context: Context, private val dp: Dp, val key: KeyRow.Key) : Vi
                 KeyRow.Direction.Up -> Symbol.ChevronUp; KeyRow.Direction.Down -> Symbol.ChevronDown
             }, cx, cy, 15.0, tint, bgc)
             KeyRow.Key.Keyboard -> Look.symbol(c, dp, Symbol.Keyboard, cx, cy, 17.0, tint, bgc)
+            KeyRow.Key.Trackpad -> Look.symbol(c, dp, Symbol.Trackpad, cx, cy, 17.0, tint, bgc)
             KeyRow.Key.Spotlight -> Look.symbol(c, dp, Symbol.Spotlight, cx, cy, 16.0, tint, bgc)
         }
         if (isPressed) c.drawRoundRect(drawn, r, r, BarButton.pressed)
@@ -285,8 +286,9 @@ class KeyCapView(context: Context, private val dp: Dp, val key: KeyRow.Key) : Vi
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
-        info.className = if (key is KeyRow.Key.Modifier) "android.widget.ToggleButton" else "android.widget.Button"
-        if (key is KeyRow.Key.Modifier) { info.isCheckable = true; info.isChecked = lit }
+        val toggle = key is KeyRow.Key.Modifier || key == KeyRow.Key.Trackpad
+        info.className = if (toggle) "android.widget.ToggleButton" else "android.widget.Button"
+        if (toggle) { info.isCheckable = true; info.isChecked = lit }
     }
 }
 
