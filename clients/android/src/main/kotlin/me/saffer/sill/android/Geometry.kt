@@ -33,12 +33,31 @@ class Px(val density: Double) {
 data class Insets(val left: Double, val top: Double, val right: Double, val bottom: Double) {
     /**
      * The room the layout gets inside a window of `window` dp: every edge's bars and cutout taken
-     * off (the iOS app's safe area), the keyboard never (nothing moves when it comes up).
+     * off. The keyboard is measured separately so the picture and shortcuts can clear it.
      */
     fun safe(window: Size) = Size(max(0.0, window.width - left - right), max(0.0, window.height - top - bottom))
 
     companion object { val zero = Insets(0.0, 0.0, 0.0, 0.0) }
 }
+
+/** The shortcut strip goes on the leading page and can move above a hinge to clear the keyboard. */
+internal object ShortcutPlacement {
+    const val height = 48.0
+    const val gap = 6.0
+
+    fun room(width: Double, normalTop: Double, keyboardTop: Double?, fold: FoldInfo): Rect? {
+        var top = keyboardTop?.minus(height + gap) ?: normalTop
+        fold.horizontalBand?.let { band ->
+            if (top < band.maxY && top + height > band.minY) top = band.minY - gap - height
+        }
+        val right = fold.verticalBand?.minX ?: width
+        if (top < 0 || right <= 2 * gap) return null
+        return Rect(gap, top, right - 2 * gap, height)
+    }
+}
+
+internal fun Rect.endingAt(bottom: Double?) =
+    if (bottom == null || bottom >= maxY) this else copy(height = (bottom - minY).coerceAtLeast(0.0))
 
 object Targets {
     /** Android's least touch target (Material, and the accessibility scanner): 48 dp. */

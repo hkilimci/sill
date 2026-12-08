@@ -17,8 +17,8 @@ class StreamUi(private val listener: (State, List<Effect>) -> Unit = { _, _ -> }
         val keyboardBeforeSettings: Boolean = false,
         /** The Aa ruler is unfolded (a finger holds Aa): the other buttons fade and take no touch. */
         val scaleOpen: Boolean = false,
-        /** The Aa scale; null until first touched (the control shows 1×, the Mac window is left alone). */
-        val textScale: Double? = null,
+        /** The text scale the viewport asks for when streaming a window. */
+        val textScale: Double = TextScale.defaultScale,
         /** The thumbnail whose lights are open. */
         val windowMenu: Long? = null,
         /** Modifiers latched by the key row until the next key, character or click uses them. */
@@ -94,7 +94,7 @@ class StreamUi(private val listener: (State, List<Effect>) -> Unit = { _, _ -> }
         private set
 
     fun rulerDown() {
-        rulerStart = state.textScale ?: 1.0
+        rulerStart = state.textScale
         rulerLive = rulerStart
         set(state.copy(scaleOpen = true))
     }
@@ -109,7 +109,7 @@ class StreamUi(private val listener: (State, List<Effect>) -> Unit = { _, _ -> }
     }
 
     fun rulerUp() {
-        val changed = (state.textScale ?: 1.0) != rulerLive
+        val changed = (state.textScale) != rulerLive
         val s = state.copy(scaleOpen = false, textScale = if (changed) rulerLive else state.textScale)
         if (changed) set(s, Effect.SendViewport) else set(s)
     }

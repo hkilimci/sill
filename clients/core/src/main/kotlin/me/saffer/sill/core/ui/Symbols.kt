@@ -30,6 +30,10 @@ enum class Symbol(val shapes: List<Glyph>) {
     /** "sparkle.magnifyingglass": the Spotlight cap. */
     Spotlight(listOf(Glyph.Circle(10.0, 11.0, 6.0, 2.0), Glyph.Line(14.5, 15.5, 20.0, 21.0, 2.5),
         Glyph.Polygon(GlyphMath.star(18.5, 4.5, 3.4, 1.0), null))),
+    Shortcuts(listOf(Glyph.Polyline(listOf(8.0 to 16.0, 8.0 to 6.0, 6.0 to 4.0, 4.0 to 6.0,
+        6.0 to 8.0, 18.0 to 8.0, 20.0 to 6.0, 18.0 to 4.0, 16.0 to 6.0, 16.0 to 18.0,
+        18.0 to 20.0, 20.0 to 18.0, 18.0 to 16.0, 6.0 to 16.0, 4.0 to 18.0, 6.0 to 20.0,
+        8.0 to 18.0, 8.0 to 16.0), 1.8))),
     /** "chevron.left" … "chevron.right": the key row's arrows. */
     ChevronLeft(listOf(Glyph.Polyline(listOf(15.0 to 5.0, 8.0 to 12.0, 15.0 to 19.0), 2.6))),
     ChevronRight(listOf(Glyph.Polyline(listOf(9.0 to 5.0, 16.0 to 12.0, 9.0 to 19.0), 2.6))),

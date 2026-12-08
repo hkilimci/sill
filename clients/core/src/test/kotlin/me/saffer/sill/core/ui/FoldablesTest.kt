@@ -120,13 +120,15 @@ class FoldablesTest {
         assertTrue(side.book != null)
     }
 
-    @Test fun theDuoIsUnchangedByAndroidsCases() {
-        // The Duo's inner display in its book pose: the bar as DuoPosture.bookBar, nothing else.
+    @Test fun theDuoKeepsControlsOffTheFold() {
+        // The new button uses the leading page while the strip still ends at the fold.
         val s = Size(951.0, 669.0)
         val fold = FoldInfo.known(DuoPosture.standInFold(s))
         val l = StreamLayout.of(s, phone = false, fold = fold) as StreamLayout.Landscape
         val b = DuoPosture.bookBar(951.0, fold, 22.0, 12.0, 66.0, 64.0, 5, 360.0)
-        assertEquals(b.stripWidth, l.items.getValue(BarItem.Strip).width)
+        val strip = l.items.getValue(BarItem.Strip)
+        assertEquals(l.items.getValue(BarItem.Shortcuts).maxX + b.gap, strip.minX)
+        assertEquals(22 + b.buttonWidth + b.gap + b.stripWidth!!, strip.maxX)
         assertEquals(380.0, l.drawer.width)                   // 22 + 380 never reaches the fold at 455.5
         // Upright, the laptop pose: the picture above the fold, the controls below it.
         val up = Size(669.0, 951.0)

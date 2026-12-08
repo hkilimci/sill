@@ -1,11 +1,14 @@
 package me.saffer.sill.core
 
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -32,6 +35,10 @@ class SessionTest {
         var info: MacInfo? = null
         var stats = CopyOnWriteArrayList<ClientStats>()
         val pointer = CopyOnWriteArrayList<Pair<Double, Double>?>()
+        val menuBarSupported = CountDownLatch(1)
+        val menuReplies = LinkedBlockingQueue<MenuBarReply>()
+        override fun onWindowList(list: WindowList) { if (list.menuBarExtras == true) menuBarSupported.countDown() }
+        override fun onMenuBarReply(reply: MenuBarReply) { menuReplies.add(reply) }
         override fun onConnected(list: WindowList) { events.add("connected ${list.macName}"); connected.countDown() }
         override fun onVideoFormat(sets: ParameterSets) { events.add("format ${sets.sets.size}") }
         override fun onFrame(annexB: ByteArray, keyframe: Boolean, timestamp: Double) { frames.add(annexB); events.add("frame $keyframe") }
@@ -113,6 +120,33 @@ class SessionTest {
             assertEquals(listOf(InputEvent.Pointer(PointerAction.LEFT_UP, 0.9, 0.5), InputEvent.Text("hé\n"), InputEvent.Key(0x2C, true, Modifiers.COMMAND)), inputs.takeLast(3))
             assertEquals(inputs.size, s.inputsSent)
             s.close()
+        }
+    }
+
+    @Test
+    fun menuBarRequestsNeedTheCapabilityAndUseTheMacsReplyShape() {
+        ModelHost().use { host ->
+            val (session, recorder) = start(host)
+            val remote = host.latestSession()!!
+            val item = UUID.fromString("11111111-2222-3333-4444-555555555555")
+            val token = UUID.fromString("AAAAAAAA-BBBB-4444-8888-DDDDDDDDDDDD")
+            val request = MenuBarRequest(MenuBarAction.ReadMenu(item), token)
+            assertFalse(session.requestMenuBar(request))
+            val list = WindowList("Mac", emptyList(), StreamSource.Desktop, menuBarExtras = true)
+            remote.send(StreamMessage.json(Kind.WINDOW_LIST, list.toJson()))
+            assertTrue(recorder.menuBarSupported.await(5, TimeUnit.SECONDS))
+            assertTrue(session.requestMenuBar(request))
+            val frame = assertNotNull(remote.await(48))
+            val body = JsonObj.parse(frame.payload)
+            assertEquals(token, UUID.fromString(body.reqString("token")))
+            assertEquals(item, UUID.fromString(body.reqObj("action").reqObj("menu").reqString("_0")))
+            val swiftJSON = """{"token":"AAAAAAAA-BBBB-4444-8888-DDDDDDDDDDDD","content":{
+                "menu":{"_0":[{"id":"11111111-2222-3333-4444-555555555555","title":"About",
+                "enabled":true,"submenu":false,"mark":"✓"}]}}}"""
+            remote.send(StreamMessage(49, 0.0, false, swiftJSON.encodeToByteArray()))
+            assertEquals(MenuBarReply(token, MenuBarContent.Menu(listOf(MenuBarCommand(item, "About", true, false, "✓")))),
+                recorder.menuReplies.poll(5, TimeUnit.SECONDS))
+            session.close()
         }
     }
 

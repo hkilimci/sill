@@ -4,6 +4,7 @@ import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
@@ -28,6 +29,7 @@ interface Connection : Closeable {
     val peerFingerprint: ByteArray?
     /** The negotiated ALPN; null on a plain connection. */
     val alpn: String?
+    val localAddress: InetAddress? get() = null
     /** "192.168.1.20:52144" or the like, for logs. */
     val description: String
 }
@@ -37,6 +39,7 @@ class PlainConnection(private val socket: Socket) : Connection {
     override val output: OutputStream = socket.getOutputStream()
     override val peerFingerprint: ByteArray? = null
     override val alpn: String? = null
+    override val localAddress: InetAddress = socket.localAddress
     override val description = socket.remoteSocketAddress.toString()
     override fun close() = try { socket.close() } catch (_: IOException) {}
 }
@@ -47,6 +50,7 @@ class TlsConnection(private val socket: SSLSocket) : Connection {
     override val peerFingerprint: ByteArray? =
         (socket.session.peerCertificates.firstOrNull() as? X509Certificate)?.let { Spki.fingerprint(it.publicKey) }
     override val alpn: String? = socket.applicationProtocol?.ifEmpty { null }
+    override val localAddress: InetAddress = socket.localAddress
     override val description = socket.remoteSocketAddress.toString()
     override fun close() = try { socket.close() } catch (_: IOException) {}
 }

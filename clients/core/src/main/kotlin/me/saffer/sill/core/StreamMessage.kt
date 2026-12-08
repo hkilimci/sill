@@ -40,6 +40,8 @@ object Kind {
     const val FETCH_MENU = 27
     const val GESTURE = 28
     const val CLIPBOARD = 32
+    const val MENU_BAR_REQUEST = 48
+    const val MENU_BAR_REPLY = 49
 
     /** Every kind this build knows, by its name in StreamMessage.swift (the vectors' `kinds`). */
     val names: Map<Int, String> = mapOf(
@@ -49,6 +51,7 @@ object Kind {
         17 to "changeSettings", 18 to "macInfo", 19 to "pairRequest", 20 to "pairResult", 21 to "pairingWanted",
         22 to "goodbye", 23 to "hello", 24 to "macMenu", 25 to "pressMenuItem", 26 to "macPointer",
         27 to "fetchMenu", 28 to "gesture", 32 to "clipboard",
+        MENU_BAR_REQUEST to "menuBarExtraRequest", MENU_BAR_REPLY to "menuBarExtraReply",
     )
 }
 

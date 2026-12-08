@@ -18,6 +18,7 @@ object KeyRow {
         data class Arrow(val direction: Direction, val usage: Int, override val label: String) : Key()
         /** A latching modifier: the cap's word and the bit it holds. */
         data class Modifier(val title: String, val bit: Long, override val label: String) : Key()
+        data class Editing(val title: String, val usage: Int) : Key() { override val label = title }
         data object Keyboard : Key() { override val label = "Show the keyboard" }
         data object Spotlight : Key() { override val label = "Open Spotlight on the Mac" }
     }
@@ -44,6 +45,14 @@ object KeyRow {
 
     /** The halves' twelve, Spotlight only while the Desktop streams (its panel is its own window). */
     fun full(spotlight: Boolean) = if (spotlight) all else all.filter { it != Key.Spotlight }
+
+    val editing: List<Key> = listOf(
+        Key.Press("⌫", HidKeys.BACKSPACE, "Delete"),
+        Key.Press("↵", HidKeys.ENTER, "Enter"),
+        Key.Editing("Copy", 0x06),
+        Key.Editing("Paste", 0x19),
+        Key.Editing("Select All", 0x04),
+    )
 
     /** One row, or the compact halves' two: the six that name a key, then the rest. */
     fun rows(keys: List<Key>, split: Boolean) = if (split) listOf(keys.take(6), keys.drop(6)) else listOf(keys)
@@ -75,6 +84,7 @@ object KeyRow {
     fun tap(key: Key, latched: Long): Pair<List<InputEvent>, Long> = when (key) {
         is Key.Press -> press(key.usage, latched) to 0L
         is Key.Arrow -> press(key.usage, latched) to 0L
+        is Key.Editing -> press(key.usage, Modifiers.COMMAND) to 0L
         is Key.Modifier -> emptyList<InputEvent>() to toggle(latched, key)
         Key.Keyboard -> emptyList<InputEvent>() to latched
         Key.Spotlight -> spotlight to 0L

@@ -2,6 +2,7 @@ package me.saffer.sill.android
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
 import android.content.SharedPreferences
 import android.os.Build
 import android.provider.Settings
@@ -93,7 +94,9 @@ class SillApp : Application(), ClientListener {
     override fun onCreate() {
         super.onCreate()
         val prefs = getSharedPreferences("sill", Context.MODE_PRIVATE)
-        client = SillClient(info(this), PrefsStore(prefs), KeystoreIdentityStore(prefs), this, router)
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        client = SillClient(info(this), PrefsStore(prefs), KeystoreIdentityStore(prefs), this, router,
+            wakeSubnetFor = { address -> connectivity?.let { WakeOnLan.learnSubnet(it, address) } })
         client.start()
     }
 
@@ -119,8 +122,7 @@ class SillApp : Application(), ClientListener {
         fun info(c: Context): ClientInfo {
             val name = Settings.Global.getString(c.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
             val tablet = c.resources.configuration.smallestScreenWidthDp >= 600
-            val version = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName } catch (_: Exception) { null } ?: "0.6.0"
-            return ClientInfo(appVersion = version, build = "1", device = "Android ($name)", noun = if (tablet) "tablet" else "phone",
+            return ClientInfo(appVersion = BuildConfig.VERSION_NAME, build = BuildConfig.VERSION_CODE.toString(), device = "Android ($name)", noun = if (tablet) "tablet" else "phone",
                 model = "${Build.MANUFACTURER} ${Build.MODEL}", name = name)
         }
     }

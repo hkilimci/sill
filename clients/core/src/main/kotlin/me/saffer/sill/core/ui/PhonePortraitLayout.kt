@@ -13,7 +13,7 @@ import kotlin.math.min
  * alone. clients/design/generate.sh compiles the Swift and writes layout-vectors.json; the core's
  * tests hold this port to it at every size.
  */
-class PhonePortraitLayout(val size: Size, val keyboard: Double? = null) {
+class PhonePortraitLayout(val size: Size, val keyboard: Double? = null, val trackpadVisible: Boolean = true) {
     enum class Button { Apps, TextSize, Keyboard, Desktop, Settings }
     enum class Streaming { Nothing, Desktop, Window }
 
@@ -46,7 +46,8 @@ class PhonePortraitLayout(val size: Size, val keyboard: Double? = null) {
 
         val pictureWidth = max(0.0, width - 2 * margin)
         val natural = floor(pictureWidth / aspect)
-        val pictureHeight = min(natural, max(0.0, height - fixedHeight - minTrackpad))
+        val pictureHeight = if (trackpadVisible) min(natural, max(0.0, height - fixedHeight - minTrackpad))
+            else max(0.0, height - fixedHeight)
         val footprint = keyboard?.let { max(it, minTrackpad + bottom) }
         val largerHeight = footprint?.let { max(0.0, floor(height - it - largerFixedHeight)) }
         picture = Rect(margin, margin, pictureWidth, largerHeight ?: pictureHeight)
@@ -75,7 +76,7 @@ class PhonePortraitLayout(val size: Size, val keyboard: Double? = null) {
 
         var padTop = keys.maxY + rowGap
         if (footprint != null) padTop = max(keys.maxY + keyboardClearance, height - footprint)
-        trackpad = Rect(side, padTop, rowWidth, max(0.0, height - bottom - padTop))
+        trackpad = Rect(side, padTop, rowWidth, if (trackpadVisible) max(0.0, height - bottom - padTop) else 0.0)
         trackpadSpan = trackpad.width / aspect
 
         ruler(buttons[Button.TextSize.ordinal], row1).let { ruler = it.first; rulerStep = it.second }
@@ -83,9 +84,9 @@ class PhonePortraitLayout(val size: Size, val keyboard: Double? = null) {
 
         val panelTop = row1.maxY + panelGap
         val panelHeight = max(0.0, height - bottom - panelTop)
-        drawer = if (footprint == null) Rect(side, panelTop, rowWidth, panelHeight)
-        else Rect(side, margin, rowWidth, max(0.0, row1.minY - panelGap - margin))
-        settings = Rect(side, panelTop, rowWidth, panelHeight)
+        val aboveBar = Rect(side, margin, rowWidth, max(0.0, row1.minY - panelGap - margin))
+        drawer = if (footprint == null && trackpadVisible) Rect(side, panelTop, rowWidth, panelHeight) else aboveBar
+        settings = if (trackpadVisible) Rect(side, panelTop, rowWidth, panelHeight) else aboveBar
         settingsAnchorX = if (width > 0) settings.maxX / width else 1.0
         settingsAnchorY = if (height > 0) settings.minY / height else 0.0
 

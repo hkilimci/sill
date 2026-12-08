@@ -25,6 +25,19 @@ class GeometryTest {
         assertEquals(Size(0.0, 0.0), Insets(300.0, 0.0, 300.0, 0.0).safe(Size(500.0, -1.0)))
     }
 
+    @Test fun shortcutsAndPictureClearTheKeyboardAndTheHinge() {
+        val picture = Rect(8.0, 8.0, 884.0, 610.0)
+        val docked = ShortcutPlacement.room(900.0, 72.0, 440.0, FoldInfo.none)!!
+        assertEquals(Rect(6.0, 386.0, 888.0, 48.0), docked)
+        assertEquals(Rect(8.0, 8.0, 884.0, 370.0), picture.endingAt(docked.minY - 8.0))
+        val hinge = FoldInfo.known(Rect(0.0, 400.0, 900.0, 20.0))
+        val raised = ShortcutPlacement.room(900.0, 72.0, 440.0, hinge)!!
+        assertEquals(394.0, raised.maxY)
+        val book = FoldInfo.known(Rect(430.0, 0.0, 40.0, 700.0))
+        assertEquals(424.0, ShortcutPlacement.room(900.0, 72.0, null, book)!!.maxX)
+        assertNull(ShortcutPlacement.room(900.0, 72.0, 30.0, FoldInfo.none))
+    }
+
     @Test fun smallControlsGrowTo48WithoutOverlappingTheirNeighbours() {
         val cap = Rect(14.0, 100.0, 50.0, 44.0)
         assertEquals(Rect(14.0, 98.0, 50.0, 48.0), Targets.expand(cap, room = 4.0))
