@@ -5754,13 +5754,13 @@ package final class StreamCoordinator {
     /// The window list as each device is sent it (`broadcastList`, `sendCatalog`): in the off-console view
     /// (docs/off-console-plan.md) `view` is the view's list, with the windows and `offConsoleView`, for a device
     /// whose hello said it shows it, and `plain` the locked list for every other; else `view` is nil.
-    private func listMessages() -> (view: StreamMessage?, plain: StreamMessage) {
-        let plain = listMessage()
+    private func listMessages(wakeAddress: String? = nil) -> (view: StreamMessage?, plain: StreamMessage) {
+        let plain = listMessage(wakeAddress: wakeAddress)
         guard lockGate.offConsoleView, lockReading == .offConsole else { return (nil, plain) }
-        return (listMessage(offConsoleView: true), plain)
+        return (listMessage(offConsoleView: true, wakeAddress: wakeAddress), plain)
     }
 
-    private func listMessage(offConsoleView: Bool = false) -> StreamMessage {
+    private func listMessage(offConsoleView: Bool = false, wakeAddress: String? = nil) -> StreamMessage {
         var list = WindowList(macName: macName, windows: catalog.infos, active: active, launchID: launchID,
                               hostVersion: hostVersion, protocol: SillProtocol.current,
                               gestures: TrackpadGesture.generation, clipboard: clipboard.advertised)
@@ -5768,6 +5768,7 @@ package final class StreamCoordinator {
         // characters as keys.
         list.keyRepeat = KeyRepeat.generation
         list.menuBarExtras = synthetic ? nil : true
+        list.wakeOnLANAddress = wakeAddress
         // The Desktop's stops (DesktopDisplays), with two or more: a device's button reads "Desktop 2" and
         // steps with kind 47, and VoiceOver names the stop. None from a synthetic host, whose Desktop is the
         // test pattern, but under SILL_TEST_DISPLAYS; none while locked or off console (LockPolicy.list).
@@ -5802,13 +5803,16 @@ package final class StreamCoordinator {
         } else {
             print("Catalog → \(connection.endpoint): no windows, icons or apps (this Mac is locked)")
         }
-        let lists = listMessages()
+        let id = ObjectIdentifier(connection)
+        let route = routes[id]
+        let wakeAddress = !synthetic && !revoked.contains(id) && route?.origin == .lan && route?.pairedName != nil
+            ? server.wakeAddress(for: connection) : nil
+        let lists = listMessages(wakeAddress: wakeAddress)
         if let view = lists.view { server.sendList(view: view, plain: lists.plain, to: connection) } else { server.send(lists.plain, to: connection) }
         // What the settings are, silently (the line above is the only one printed on connect). An
         // older device skips the kind. Recorded as what this connection was last sent, and only
         // then does it join the publishes: none goes out ahead of its window list, and the catalog
         // keeps its order (2, 16, 18).
-        let id = ObjectIdentifier(connection)
         let state = settingsState(for: id)
         server.send(settingsMessage(state), to: connection)
         lastPublished[id] = state

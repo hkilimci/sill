@@ -1279,6 +1279,9 @@ struct ConnectScreen: View {
     /// The saved Mac whose New Group… alert is up, and the name typed there.
     @State private var newGroupFor: String?
     @State private var newGroupName = ""
+    @State private var wakeEditFor: String?
+    @State private var wakeHardware = ""
+    @State private var wakeHost = ""
 
     private var style: ConnectionList.Style {
         #if DEBUG
@@ -1387,6 +1390,30 @@ struct ConnectScreen: View {
             Button("Add") { if let id = newGroupFor { client.setGroup(newGroupName, for: id) } }
                 .disabled(ConnectionList.cleanGroup(newGroupName) == nil)
             Button("Cancel", role: .cancel) {}
+        }
+        .alert("Wake-on-LAN", isPresented: Binding(get: { wakeEditFor != nil }, set: { if !$0 { wakeEditFor = nil } })) {
+            TextField("MAC address", text: $wakeHardware)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+            TextField("Local IP address", text: $wakeHost)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button("Save") {
+                if let id = wakeEditFor {
+                    client.setWakeAddress(WakeOnLAN.hardwareAddress(wakeHardware), host: WakeOnLAN.ipAddress(wakeHost), for: id)
+                }
+            }
+            .disabled(WakeOnLAN.hardwareAddress(wakeHardware) == nil || WakeOnLAN.ipAddress(wakeHost) == nil)
+            if let settings = wakeSettings, settings.manualMAC != nil || settings.manualHost != nil {
+                Button(settings.learnedMAC == nil ? "Remove" : "Use Automatic") {
+                    if let id = wakeEditFor { client.setWakeAddress(nil, host: nil, for: id) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let detected = wakeSettings?.learnedMAC {
+                Text("Automatically detected: \(detected). Enter both the MAC address and the local IP assigned to the same adapter to override it.")
+            } else {
+                Text("Connect to the awake Mac on this network to find its address, or enter its MAC and local IP addresses.")
+            }
         }
         // The switch beside the title or a saved Mac's menu: the list hides the pictures and keeps their
         // files, and tiles show them again at once (ConnectionList.previewPlan); none is taken while the
@@ -1644,12 +1671,27 @@ struct ConnectScreen: View {
     /// A saved Mac's row or tile: Connect (a Remote row) or Connect Remotely (its network row, to
     /// try the VPN path at home), Group, Show as Tiles/List, Remove Preview Picture, and Forget.
     /// Other Macs' rows have no menu.
+    private var wakeSettings: SavedWakeOnLAN? { wakeEditFor.flatMap { client.savedMac($0)?.wakeOnLAN } }
+
     @ViewBuilder private func menu(for mac: FoundMac) -> some View {
         if let id = mac.macID {
             if mac.route == .remote {
                 Button { client.connect(to: mac) } label: { Label("Connect", systemImage: "globe") }
             } else if mac.route == .network {
                 Button { client.connectRemotely(id) } label: { Label("Connect Remotely", systemImage: "globe") }
+            }
+            if let saved = client.savedMac(id), saved.revoked != true, saved.newKey != true {
+                if saved.wakeOnLAN?.hardwareAddress != nil {
+                    Button { client.wakeMac(id) } label: { Label("Wake Mac", systemImage: "power") }
+                }
+                Button {
+                    wakeHardware = saved.wakeOnLAN?.manualMAC ?? ""
+                    wakeHost = saved.wakeOnLAN?.manualHost ?? ""
+                    wakeEditFor = id
+                } label: {
+                    Label(saved.wakeOnLAN?.hardwareAddress == nil ? "Set Up Wake-on-LAN…" : "Edit Wake-on-LAN…",
+                          systemImage: "network")
+                }
             }
             let currentGroup = ConnectionList.cleanGroup(client.macGroups[id])
             Menu {

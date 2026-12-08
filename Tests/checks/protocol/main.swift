@@ -395,6 +395,11 @@ check("older window catalogs omit the menu bar capability",
 menuBarCatalog.menuBarExtras = true
 check("new window catalogs advertise menu bar access",
       Wire.decode(WindowList.self, from: Wire.encode(menuBarCatalog))?.menuBarExtras == true)
+check("older window catalogs omit the Wake-on-LAN address",
+      Wire.decode(WindowList.self, from: Wire.encode(menuBarCatalog))?.wakeOnLANAddress == nil)
+menuBarCatalog.wakeOnLANAddress = "02:1A:2B:3C:4D:5E"
+check("a catalog carries the Wake-on-LAN address as an optional string",
+      Wire.decode(WindowList.self, from: Wire.encode(menuBarCatalog))?.wakeOnLANAddress == "02:1A:2B:3C:4D:5E")
 check("caps: 1 MiB client, 4 KiB pairing, 32 MiB frames, 4 MiB other",
       StreamMessage.maxClientPayload == 1_048_576 && StreamMessage.maxPairingPayload == 4096
       && StreamMessage.maxFramePayload == 33_554_432 && StreamMessage.maxOtherHostPayload == 4_194_304)

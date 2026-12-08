@@ -91,6 +91,8 @@ public struct WindowList: Codable {
     public var desktopVirtual: Int?
     /// The host can serve the Mac's right-hand menu bar items on demand.
     public var menuBarExtras: Bool?
+    /// The arrival adapter's Wake-on-LAN address, sent only in a paired LAN client's initial catalog.
+    public var wakeOnLANAddress: String?
     /// This Mac shows nothing of itself to devices (the host's LockPolicy, docs/locked-mac-plan.md): its
     /// screen is locked, or another user, the login window or nobody is on its console. True, with no
     /// windows and no `clipboard` in the list, while the host streams a placeholder (a black frame) and

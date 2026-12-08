@@ -114,6 +114,115 @@ extension StreamClient {
 
     func savedMac(_ macID: String) -> SavedMac? { savedMacs.first { $0.macID == macID } }
 
+    func learnWakeAddress(_ value: String, from connection: NWConnection) {
+        guard let session, let id = session.macID, let hardware = WakeOnLAN.hardwareAddress(value),
+              let index = savedMacs.firstIndex(where: { $0.macID == id }) else { return }
+        switch session.route {
+        case .network:
+            guard case .saved(let pin) = session.home, pin == savedMacs[index].fingerprintData else { return }
+        case .remote(.address):
+            break // The remote dial is already pinned to this saved Mac.
+        default:
+            return
+        }
+        var settings = savedMacs[index].wakeOnLAN ?? SavedWakeOnLAN()
+        let endpoint = connection.currentPath?.remoteEndpoint ?? connection.endpoint
+        let numericEndpoint = WakeOnLAN.peerIP(endpoint) != nil ? endpoint : connection.endpoint
+        var port: UInt16?
+        if case .hostPort(_, let observedPort) = numericEndpoint { port = observedPort.rawValue }
+        settings.learn(hardware, host: WakeOnLAN.peerIP(numericEndpoint), port: port)
+        guard settings != savedMacs[index].wakeOnLAN else { return }
+        savedMacs[index].wakeOnLAN = settings
+        persistSavedMacs()
+    }
+
+    func setWakeAddress(_ hardware: String?, host: String?, for macID: String) {
+        guard (hardware == nil) == (host == nil) else { return }
+        guard let index = savedMacs.firstIndex(where: { $0.macID == macID }) else { return }
+        var settings = savedMacs[index].wakeOnLAN ?? SavedWakeOnLAN()
+        settings.manualMAC = hardware
+        settings.manualHost = host
+        savedMacs[index].wakeOnLAN = settings == SavedWakeOnLAN() ? nil : settings
+        persistSavedMacs()
+    }
+
+    func wakeMac(_ macID: String) {
+        wakeConfirmation?.cancel()
+        guard let mac = savedMac(macID), mac.revoked != true, mac.newKey != true,
+              let settings = mac.wakeOnLAN else { return }
+        guard let target = settings.target else {
+            status = "Enter the MAC address and local IP of the same adapter, or use automatic detection."
+            return
+        }
+        guard let pin = mac.fingerprintData, let identity = DeviceIdentity.existing() else {
+            status = "Pair this \(Self.deviceWord) with the Mac again to check whether it wakes."
+            return
+        }
+        let name = displayName(macID)
+        let device = Self.deviceWord
+        let pending = "Waiting for \(name) to respond…"
+        status = pending
+        wakeConfirmation = Task { @MainActor [weak self] in
+            let error = await Task.detached(priority: .userInitiated) { () -> String? in
+                do {
+                    try WakeOnLAN.send(hardware: target.hardware, host: target.host)
+                    return nil
+                } catch WakeOnLAN.Failure.notOnLink {
+                    return "Check that this \(device) and \(name) are on the same local network."
+                } catch {
+                    return "Sill couldn’t send the wake packet. Check Local Network access and try again."
+                }
+            }.value
+            guard let self, !Task.isCancelled, status == pending, !connected else { return }
+            if let error { status = error; return }
+
+            let clock = ContinuousClock()
+            let deadline = clock.now + .seconds(20)
+            while clock.now < deadline {
+                var endpoints: [NWEndpoint] = []
+                if let rawPort = settings.learnedPort, let port = NWEndpoint.Port(rawValue: rawPort) {
+                    endpoints.append(.hostPort(host: NWEndpoint.Host(target.host), port: port))
+                }
+                endpoints += macs.filter { $0.route == .network && $0.macID == macID }.compactMap(\.endpoint)
+                for endpoint in endpoints {
+                    guard !Task.isCancelled, status == pending, !connected else { return }
+                    guard clock.now < deadline else { break }
+                    let answered = await self.confirmWake(at: endpoint, pin: pin, identity: identity)
+                    guard !Task.isCancelled, status == pending, !connected else { return }
+                    if answered {
+                        status = "\(name) is reachable. Tap to connect."
+                        return
+                    }
+                }
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, status == pending, !connected else { return }
+            }
+            status = "\(name) didn’t respond to the wake request."
+        }
+    }
+
+    private func confirmWake(at endpoint: NWEndpoint, pin: Data, identity: RemoteIdentity) async -> Bool {
+        await withCheckedContinuation { continuation in
+            let dialer = HomeDialer(targets: [.init(endpoint: endpoint, label: "Wake-on-LAN check")],
+                                   pin: pin, identity: identity, queue: queue, wakeProbe: true)
+            // Keep the dialer alive until one of its callbacks runs.
+            dialer.onWinner = { winner in
+                let path = winner.connection.currentPath
+                let local = path?.usesInterfaceType(.wifi) == true || path?.usesInterfaceType(.wiredEthernet) == true
+                winner.connection.cancel()
+                dialer.onWinner = nil
+                dialer.onFailed = nil
+                continuation.resume(returning: local && winner.fingerprint == pin)
+            }
+            dialer.onFailed = { _ in
+                dialer.onWinner = nil
+                dialer.onFailed = nil
+                continuation.resume(returning: false)
+            }
+            dialer.start()
+        }
+    }
+
     /// "Mac mini", or "Mac mini (2)" for the second of that name.
     func displayName(_ macID: String) -> String {
         SavedMacs.displayNames(savedMacs)[macID] ?? savedMac(macID)?.name ?? "Mac"
