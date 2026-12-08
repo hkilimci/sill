@@ -1885,6 +1885,7 @@ struct StreamScreen: View {
         let metrics = phoneKeys ? PortraitMetrics.phone : .regular
         return KeyRow(metrics: metrics.keyboardRow(caps: LandscapeShortcuts.height),
                       keys: phoneKeys ? .phone : .full, latched: $latched, keyboardShown: keyboardShown,
+                      trackpadVisible: $portraitTrackpad,
                       send: { client.sendInput($0) }, toggleKeyboard: { overlay.toggleKeyboard() },
                       showSpotlight: client.active == .desktop)
             .frame(width: width)
@@ -1905,7 +1906,7 @@ struct StreamScreen: View {
                              linkLine: streamLine,
                              linkLineLines: streamLineLines,
                              largerKeyboard: largerKeyboard,
-                             trackpadVisible: portraitTrackpad,
+                             trackpadVisible: $portraitTrackpad,
                              zoom: zoom,
                              hidden: hidden, room: room, preview: preview,
                              chromeTransition: chromeTransition,

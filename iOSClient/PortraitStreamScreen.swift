@@ -181,7 +181,7 @@ struct PortraitStreamScreen: View {
     /// switch on: `PhonePortraitLayout.largerPicture(switchOn:streaming:)`); nil for the phone's usual
     /// arrangement (the switch off, the Desktop or nothing streaming), and in the halves.
     var largerKeyboard: CGFloat? = nil
-    var trackpadVisible = true
+    @Binding var trackpadVisible: Bool
     /// The picture's pinch zoom (StreamScreen's; StreamZoom): not watched here, only by the picture's
     /// own view, so a pinch redraws nothing else.
     let zoom: StreamZoomModel
@@ -724,6 +724,7 @@ struct PortraitStreamScreen: View {
 
     private func keyRow(_ keys: KeyRow.Keys, metrics: PortraitMetrics, hidden: Bool = false) -> KeyRow {
         KeyRow(metrics: metrics, keys: keys, latched: $latched, keyboardShown: keyboardShown,
+               trackpadVisible: $trackpadVisible,
                send: sendKey,
                toggleKeyboard: { overlay.toggleKeyboard() },
                showSpotlight: client.active == .desktop, hidden: hidden)
@@ -1077,6 +1078,7 @@ struct KeyRow: View {
     let keys: Keys
     @Binding var latched: KeyModifiers
     let keyboardShown: Bool
+    @Binding var trackpadVisible: Bool
     let send: (InputEvent) -> Void
     let toggleKeyboard: () -> Void
     /// Spotlight's panel is its own Mac window, so it only shows up in the stream while the whole
@@ -1164,10 +1166,16 @@ struct KeyRow: View {
         #endif
     }
 
-    /// Keyboard and, on the desktop, Spotlight stay visible while the other keys scroll.
+    /// Local controls and, on the desktop, Spotlight stay visible while the other keys scroll.
     private func primaryStrip(_ caps: [Key], arrows: Int?, includesEditing: Bool) -> some View {
         HStack(spacing: metrics.keyGap) {
             key(.keyboard)
+            if !DuoLayout.phoneArrangement {
+                cap("rectangle.bottomthird.inset.filled", active: trackpadVisible,
+                    label: trackpadVisible ? "Hide the portrait trackpad" : "Show the portrait trackpad") {
+                    trackpadVisible.toggle()
+                }
+            }
             if keys == .full && showSpotlight {
                 key(.spotlight)
             }
