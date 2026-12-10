@@ -35,9 +35,13 @@ class SessionTest {
         var info: MacInfo? = null
         var stats = CopyOnWriteArrayList<ClientStats>()
         val pointer = CopyOnWriteArrayList<Pair<Double, Double>?>()
+        val desktopSelected = CountDownLatch(1)
         val menuBarSupported = CountDownLatch(1)
         val menuReplies = LinkedBlockingQueue<MenuBarReply>()
-        override fun onWindowList(list: WindowList) { if (list.menuBarExtras == true) menuBarSupported.countDown() }
+        override fun onWindowList(list: WindowList) {
+            if (list.active == StreamSource.Desktop) desktopSelected.countDown()
+            if (list.menuBarExtras == true) menuBarSupported.countDown()
+        }
         override fun onMenuBarReply(reply: MenuBarReply) { menuReplies.add(reply) }
         override fun onConnected(list: WindowList) { events.add("connected ${list.macName}"); connected.countDown() }
         override fun onVideoFormat(sets: ParameterSets) { events.add("format ${sets.sets.size}") }
@@ -132,18 +136,20 @@ class SessionTest {
             val token = UUID.fromString("AAAAAAAA-BBBB-4444-8888-DDDDDDDDDDDD")
             val request = MenuBarRequest(MenuBarAction.ReadMenu(item), token)
             assertFalse(session.requestMenuBar(request))
+            // Let the model Mac finish its automatic desktop switch before advertising Menu Bar.
+            assertTrue(recorder.desktopSelected.await(5, TimeUnit.SECONDS))
             val list = WindowList("Mac", emptyList(), StreamSource.Desktop, menuBarExtras = true)
             remote.send(StreamMessage.json(Kind.WINDOW_LIST, list.toJson()))
             assertTrue(recorder.menuBarSupported.await(5, TimeUnit.SECONDS))
             assertTrue(session.requestMenuBar(request))
-            val frame = assertNotNull(remote.await(48))
+            val frame = assertNotNull(remote.await(0xF0))
             val body = JsonObj.parse(frame.payload)
             assertEquals(token, UUID.fromString(body.reqString("token")))
             assertEquals(item, UUID.fromString(body.reqObj("action").reqObj("menu").reqString("_0")))
             val swiftJSON = """{"token":"AAAAAAAA-BBBB-4444-8888-DDDDDDDDDDDD","content":{
                 "menu":{"_0":[{"id":"11111111-2222-3333-4444-555555555555","title":"About",
                 "enabled":true,"submenu":false,"mark":"✓"}]}}}"""
-            remote.send(StreamMessage(49, 0.0, false, swiftJSON.encodeToByteArray()))
+            remote.send(StreamMessage(0xF1, 0.0, false, swiftJSON.encodeToByteArray()))
             assertEquals(MenuBarReply(token, MenuBarContent.Menu(listOf(MenuBarCommand(item, "About", true, false, "✓")))),
                 recorder.menuReplies.poll(5, TimeUnit.SECONDS))
             session.close()
