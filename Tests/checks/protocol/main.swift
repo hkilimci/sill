@@ -371,8 +371,8 @@ check("kind 28 is gesture (trackpad gestures), 29 unknown (#66's, skipped), 43 a
 check("kind 32 is the clipboard; 29, 30, 31 and 33 unknown (skipped)",
       header(32)?.kind == .clipboard && [29, 30, 31, 33].allSatisfy { header(UInt8($0))?.kind == .unknown })
 check("kinds 16 and 17 unchanged", header(16)?.kind == .hostSettings && header(17)?.kind == .changeSettings)
-check("kinds 48 and 49 carry menu bar extra requests and replies",
-      header(48)?.kind == .menuBarExtraRequest && header(49)?.kind == .menuBarExtraReply)
+check("kinds 0xF0 and 0xF1 carry menu bar extra requests and replies",
+      header(0xF0)?.kind == .menuBarExtraRequest && header(0xF1)?.kind == .menuBarExtraReply)
 let statusItem = UUID()
 let statusRequest = MenuBarExtraRequest(action: .openOnDesktop(statusItem))
 let decodedStatusRequest = Wire.decode(MenuBarExtraRequest.self, from: Wire.encode(statusRequest))
