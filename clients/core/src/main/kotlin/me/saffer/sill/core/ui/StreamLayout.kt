@@ -326,11 +326,12 @@ sealed class StreamLayout {
          * upright screen narrower than 600 draws the phone's arrangement (a phone: yes; a tablet's
          * narrow window: the compact halves), `keyboard` Larger Picture's keyboard height (nil for
          * the standard arrangement), `menus` whether the Mac sent menus, `spotlight` whether the
-         * Desktop streams (the key row's Spotlight cap), `video` the picture's pixel size.
+         * Desktop streams (the key row's Spotlight cap), `video` the picture's pixel size, `fitMacWindow` whether the phone's viewport sizes a Mac window.
          */
         fun of(size: Size, phone: Boolean, menus: Boolean = false, spotlight: Boolean = false,
                keyboard: Double? = null, video: Size = Size.zero, fold: FoldInfo = FoldInfo.Inferred,
-               aspect: Double = DuoPosture.defaultAspect, trackpadVisible: Boolean = true): StreamLayout {
+               aspect: Double = DuoPosture.defaultAspect, trackpadVisible: Boolean = true,
+               fitMacWindow: Boolean = false): StreamLayout {
             val layout = ScreenLayout.of(size)
             val halves = if (size.width < ScreenLayout.outerMaxWidth) PortraitMetrics.compact else PortraitMetrics.regular
             // A fold across the screen (the laptop pose; on Android also a foldable in tabletop sideways
@@ -346,7 +347,7 @@ sealed class StreamLayout {
                 ScreenLayout.OuterLandscape -> Landscape(size, BarMetrics.compact, menus, flat)
                 ScreenLayout.InnerPortrait -> Halves(size, PortraitMetrics.regular, menus, spotlight, flat, aspect, trackpadVisible)
                 ScreenLayout.OuterPortrait ->
-                    if (phone) Phone(PhonePortraitLayout(size, keyboard, trackpadVisible), menus, video)
+                    if (phone) Phone(PhonePortraitLayout(size, keyboard, trackpadVisible, fitMacWindow), menus, video)
                     else Halves(size, PortraitMetrics.compact, menus, spotlight, flat, aspect, trackpadVisible)
             }
         }

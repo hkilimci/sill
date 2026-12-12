@@ -1,9 +1,11 @@
 package me.saffer.sill.android
 
+import me.saffer.sill.core.FrameMapping
 import me.saffer.sill.core.ui.DuoPosture
 import me.saffer.sill.core.ui.FoldInfo
 import me.saffer.sill.core.ui.Rect
 import me.saffer.sill.core.ui.Size
+import me.saffer.sill.core.ui.StreamLayout
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -58,6 +60,26 @@ internal object ShortcutPlacement {
 
 internal fun Rect.endingAt(bottom: Double?) =
     if (bottom == null || bottom >= maxY) this else copy(height = (bottom - minY).coerceAtLeast(0.0))
+
+/** The whole frame fits above the keyboard in portrait while the Mac resizes to the full room. */
+internal class PicturePlacement(layout: StreamLayout, clearBottom: Double?, fitMacWindow: Boolean) {
+    private val pane = layout.panel
+    // Like iPad in landscape, the keyboard and shortcuts can sit over the bottom of the picture.
+    private val ceiling = clearBottom.takeUnless { layout is StreamLayout.Landscape }
+    val picture = pane.endingAt(ceiling)
+    val viewport = ((layout as? StreamLayout.Phone)?.viewport ?: pane).endingAt(ceiling.takeIf { fitMacWindow })
+
+    fun frame(video: Size, pixels: PxBox): FrameMapping.Rect {
+        val topAligned = picture.height < pane.height
+        val shape = when {
+            video.width > 0 && video.height > 0 -> video
+            topAligned -> pane.size
+            else -> Size(16.0, 10.0)
+        }
+        val fit = FrameMapping.fit(shape.width, shape.height, pixels.width.toDouble(), pixels.height.toDouble())
+        return if (topAligned) fit.copy(y = 0.0) else fit
+    }
+}
 
 object Targets {
     /** Android's least touch target (Material, and the accessibility scanner): 48 dp. */

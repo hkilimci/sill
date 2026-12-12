@@ -71,6 +71,7 @@ import me.saffer.sill.core.ui.StreamUi
 import me.saffer.sill.core.ui.Symbol
 import me.saffer.sill.core.ui.Ui
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * The stream screen (StreamScreen and PortraitStreamScreen): core's StreamLayout places every part
@@ -142,7 +143,6 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
     private var fold: FoldInfo = FoldInfo.Inferred
     private lateinit var foldReader: FoldReader
     private var layout: StreamLayout? = null
-    private var videoBox = PxBox(0, 0, 1, 1)
     private var sentViewport: Viewport? = null
     private var macPointer: Pair<Double, Double>? = null
     private var ownPointer: Pair<Double, Double>? = null
@@ -396,35 +396,39 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
 
     private fun relayout() {
         if (!::root.isInitialized || root.width == 0 || root.height == 0) return
-        val win = Size(dp.px.dp(root.width), dp.px.dp(root.height))
-        val safe = insets.safe(win)
         val loc = IntArray(2); root.getLocationInWindow(loc)
+        val imeVisible = ui.state.keyboardShown && imeBottom > 0
+        val windowBottom = if (imeVisible) keyboardWindowBottom() else loc[1] + root.height
+        // An IME can shrink Android's content view. Use the window before that shrink to choose the layout.
+        val win = Size(dp.px.dp(root.width), dp.px.dp(max(root.height, windowBottom - loc[1])))
+        val safe = insets.safe(win)
         fold = FoldMapping.info(reading, loc[0] + dp.px.of(insets.left), loc[1] + dp.px.of(insets.top), dp.density, safe)
         val active = list?.active
         val video = Size(videoW.toDouble(), videoH.toDouble())
-        val fitted = active is StreamSource.Window
+        val fitMacWindow = active is StreamSource.Window
         val l = StreamLayout.of(safe, phone = resources.configuration.smallestScreenWidthDp < 600, menus = macMenus.state.hasMenus,
-            spotlight = active == StreamSource.Desktop, video = video, fold = fold, aspect = DuoPosture.paneAspect(video, fitted),
-            trackpadVisible = portraitTrackpad)
+            spotlight = active == StreamSource.Desktop, video = video, fold = fold, aspect = DuoPosture.paneAspect(video, fitMacWindow),
+            trackpadVisible = portraitTrackpad, fitMacWindow = fitMacWindow)
         layout = l
         val ox = insets.left; val oy = insets.top
         fun box(r: Rect) = dp.px.box(r, ox, oy)
 
         root.place(barBg, (l as? StreamLayout.Landscape)?.let { PxBox(0, 0, root.width, dp.px.of(oy + it.bar.height)) })
-        val keyboardTop = keyboardTop(safe, loc[1])
+        val keyboardTop = if (imeVisible) {
+            (dp.px.dp(windowBottom - imeBottom - loc[1]) - insets.top).coerceIn(0.0, safe.height)
+        } else null
         val shortcutTop = placeShortcuts(l, keyboardTop, active == StreamSource.Desktop, ::box)
         val clearBottom = shortcutTop?.minus(8) ?: keyboardTop?.minus(8)
-        val picture = l.panel.endingAt(clearBottom)
-        viewportArea = if (fitted && l !is StreamLayout.Landscape) {
-            ((l as? StreamLayout.Phone)?.viewport ?: l.panel).endingAt(clearBottom)
-        } else (l as? StreamLayout.Phone)?.viewport ?: l.panel
-        val pb = box(picture)
+        val placement = PicturePlacement(l, clearBottom, fitMacWindow)
+        viewportArea = placement.viewport
+        val pb = box(placement.picture)
         root.place(backdrop, pb); root.place(outline, pb); root.place(pointer, pb); root.place(input, pb)
-        val fit = FrameMapping.fit(if (videoW > 0) videoW.toDouble() else 16.0, if (videoH > 0) videoH.toDouble() else 10.0, pb.width.toDouble(), pb.height.toDouble())
-        videoBox = PxBox(pb.left + fit.x.toInt(), pb.top + fit.y.toInt(), pb.left + (fit.x + fit.w).toInt(), pb.top + (fit.y + fit.h).toInt())
-        root.place(surface, videoBox)
+        val fit = placement.frame(video, pb)
+        root.place(surface, PxBox(pb.left + fit.x.roundToInt(), pb.top + fit.y.roundToInt(),
+            pb.left + (fit.x + fit.w).roundToInt(), pb.top + (fit.y + fit.h).roundToInt()))
         gestures.frameRect = fit
         pointer.frame = android.graphics.RectF(fit.x.toFloat(), fit.y.toFloat(), (fit.x + fit.w).toFloat(), (fit.y + fit.h).toFloat())
+        pointer.invalidate()
 
         val phoneRow = l is StreamLayout.Phone
         for (b in listOf(apps, menusButton, keyboard, shortcutsButton, desktop, settingsButton)) {
@@ -475,13 +479,9 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         scheduleViewport()
     }
 
-    private fun keyboardTop(safe: Size, rootTop: Int): Double? {
-        if (!ui.state.keyboardShown || imeBottom <= 0) return null
-        val windowBottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            windowManager.currentWindowMetrics.bounds.height()
-        } else root.height + rootTop
-        return (dp.px.dp(windowBottom - imeBottom - rootTop) - insets.top).coerceIn(0.0, safe.height)
-    }
+    private fun keyboardWindowBottom(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        windowManager.currentWindowMetrics.bounds.height()
+    } else window.decorView.height
 
     private fun placeShortcuts(l: StreamLayout, keyboardTop: Double?, spotlight: Boolean, box: (Rect) -> PxBox): Double? {
         val state = ui.state
