@@ -1,5 +1,6 @@
 package me.saffer.sill.android
 
+import me.saffer.sill.core.FrameMapping
 import me.saffer.sill.core.ui.DuoPosture
 import me.saffer.sill.core.ui.FoldInfo
 import me.saffer.sill.core.ui.Rect
@@ -23,6 +24,51 @@ class GeometryTest {
     @Test fun theSafeAreaTakesTheBarsAndNeverTheKeyboard() {
         assertEquals(Size(411.0, 868.0), Insets(0.0, 40.0, 0.0, 52.0).safe(Size(411.0, 960.0)))
         assertEquals(Size(0.0, 0.0), Insets(300.0, 0.0, 300.0, 0.0).safe(Size(500.0, -1.0)))
+    }
+
+    @Test fun shortcutsAndPictureClearTheKeyboardAndTheHinge() {
+        val picture = Rect(8.0, 8.0, 884.0, 610.0)
+        val docked = ShortcutPlacement.room(900.0, 72.0, 440.0, FoldInfo.none)!!
+        assertEquals(Rect(6.0, 386.0, 888.0, 48.0), docked)
+        assertEquals(Rect(8.0, 8.0, 884.0, 370.0), picture.endingAt(docked.minY - 8.0))
+        val hinge = FoldInfo.known(Rect(0.0, 400.0, 900.0, 20.0))
+        val raised = ShortcutPlacement.room(900.0, 72.0, 440.0, hinge)!!
+        assertEquals(394.0, raised.maxY)
+        val book = FoldInfo.known(Rect(430.0, 0.0, 40.0, 700.0))
+        assertEquals(424.0, ShortcutPlacement.room(900.0, 72.0, null, book)!!.maxX)
+        assertNull(ShortcutPlacement.room(900.0, 72.0, 30.0, FoldInfo.none))
+    }
+
+    @Test fun aTallMacWindowUsesThePhoneWidthWithTheTrackpadVisible() {
+        val layout = StreamLayout.of(Size(384.0, 850.0), phone = true, fitMacWindow = true) as StreamLayout.Phone
+        val pixels = Px(1.0)
+        val picture = PicturePlacement(layout, clearBottom = null, fitMacWindow = true)
+        assertEquals(layout.panel, picture.viewport)
+        assertEquals(368.0, picture.viewport.width)
+        assertTrue(layout.trackpad.height >= 120.0)
+        assertEquals(368.0, picture.frame(Size(960.0, 1200.0), pixels.box(picture.picture)).w)
+    }
+
+    @Test fun thePortraitKeyboardKeepsTheFullViewportWidthAndShowsTheWholeFrame() {
+        val layout = StreamLayout.of(Size(744.0, 1100.0), phone = false, trackpadVisible = false)
+        val picture = PicturePlacement(layout, clearBottom = 713.0, fitMacWindow = true)
+        assertEquals(Size(728.0, 705.0), picture.viewport.size)
+        val panel = Px(1.0).box(picture.picture)
+        val oldFrame = picture.frame(Size(1118.0, 1410.0), panel)
+        assertEquals(FrameMapping.Rect(84.5, 0.0, 559.0, 705.0), oldFrame)
+        assertEquals(FrameMapping.Rect(0.0, 0.0, 728.0, 705.0), picture.frame(Size(1456.0, 1410.0), panel))
+        val wideFrame = picture.frame(Size(1456.0, 800.0), panel)
+        assertEquals(FrameMapping.Rect(0.0, 0.0, 728.0, 400.0), wideFrame)
+        assertEquals(1.0 to 1.0, FrameMapping.toFrame(728.0, 400.0, wideFrame, clamped = false))
+        assertEquals(layout.panel, PicturePlacement(layout, clearBottom = null, fitMacWindow = true).viewport)
+        assertEquals(layout.panel, PicturePlacement(layout, clearBottom = 713.0, fitMacWindow = false).viewport)
+    }
+
+    @Test fun theLandscapeKeyboardOverlaysThePictureWithoutResizingTheViewport() {
+        val layout = StreamLayout.of(Size(890.0, 440.0), phone = true)
+        val picture = PicturePlacement(layout, clearBottom = 210.0, fitMacWindow = true)
+        assertEquals(layout.panel, picture.picture)
+        assertEquals(layout.panel, picture.viewport)
     }
 
     @Test fun smallControlsGrowTo48WithoutOverlappingTheirNeighbours() {

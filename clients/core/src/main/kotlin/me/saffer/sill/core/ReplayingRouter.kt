@@ -67,5 +67,7 @@ class ReplayingRouter(private val maxFrames: Int = 240) : SessionListener {
     override fun onClipboard(text: String) { synchronized(lock) { target?.onClipboard(text) } }
     override fun onStats(stats: ClientStats) { synchronized(lock) { target?.onStats(stats) } }
     /** A top level (it has `menus`) is kept for a late screen; an answer goes only to the screen that asked. */
+    override fun onMenuBarReply(reply: MenuBarReply) { synchronized(lock) { target?.onMenuBarReply(reply) } }
+
     override fun onMacMenu(menu: MacMenu) { synchronized(lock) { if (menu.menus != null) menuTop = menu; target?.onMacMenu(menu) } }
 }

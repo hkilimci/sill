@@ -20,6 +20,8 @@ enum class Symbol(val shapes: List<Glyph>) {
         for (row in 0..1) for (i in 0..4) add(Glyph.RoundRect(5.0 + i * 3.0, 8.8 + row * 3.0, 1.6, 1.6, 0.4, null))
         add(Glyph.Line(7.5, 15.8, 16.5, 15.8, 1.8))
     }),
+    /** The Portrait Trackpad toggle. */
+    Trackpad(listOf(Glyph.RoundRect(2.0, 5.0, 20.0, 14.0, 2.6, 1.8), Glyph.Line(3.0, 14.5, 21.0, 14.5, 1.8))),
     /** "desktopcomputer": the Desktop button, a Mac's row badge. */
     Desktop(listOf(Glyph.RoundRect(2.0, 3.5, 20.0, 13.5, 2.0, 1.8), Glyph.Line(12.0, 17.0, 12.0, 20.2, 1.8), Glyph.Line(8.0, 20.5, 16.0, 20.5, 1.8))),
     /** "gearshape": the Settings button. */
@@ -30,6 +32,10 @@ enum class Symbol(val shapes: List<Glyph>) {
     /** "sparkle.magnifyingglass": the Spotlight cap. */
     Spotlight(listOf(Glyph.Circle(10.0, 11.0, 6.0, 2.0), Glyph.Line(14.5, 15.5, 20.0, 21.0, 2.5),
         Glyph.Polygon(GlyphMath.star(18.5, 4.5, 3.4, 1.0), null))),
+    Shortcuts(listOf(Glyph.Polyline(listOf(8.0 to 16.0, 8.0 to 6.0, 6.0 to 4.0, 4.0 to 6.0,
+        6.0 to 8.0, 18.0 to 8.0, 20.0 to 6.0, 18.0 to 4.0, 16.0 to 6.0, 16.0 to 18.0,
+        18.0 to 20.0, 20.0 to 18.0, 18.0 to 16.0, 6.0 to 16.0, 4.0 to 18.0, 6.0 to 20.0,
+        8.0 to 18.0, 8.0 to 16.0), 1.8))),
     /** "chevron.left" … "chevron.right": the key row's arrows. */
     ChevronLeft(listOf(Glyph.Polyline(listOf(15.0 to 5.0, 8.0 to 12.0, 15.0 to 19.0), 2.6))),
     ChevronRight(listOf(Glyph.Polyline(listOf(9.0 to 5.0, 16.0 to 12.0, 9.0 to 19.0), 2.6))),

@@ -65,13 +65,16 @@ data class AppInfo(val name: String, val bundleID: String) : WirePayload {
 data class WindowList(
     val macName: String, val windows: List<WindowInfo>, val active: StreamSource, val launchID: String? = null,
     val hostVersion: String? = null, val protocol: Int? = null, val gestures: Int? = null, val clipboard: Int? = null,
+    val menuBarExtras: Boolean? = null,
+    val wakeOnLANAddress: String? = null,
 ) : WirePayload {
     override fun toJson() = obj("macName" to macName, "windows" to windows.map { it.toJson() }, "active" to active.toJson(),
-        "launchID" to launchID, "hostVersion" to hostVersion, "protocol" to protocol, "gestures" to gestures, "clipboard" to clipboard)
+        "launchID" to launchID, "hostVersion" to hostVersion, "protocol" to protocol, "gestures" to gestures, "clipboard" to clipboard, "menuBarExtras" to menuBarExtras,
+        "wakeOnLANAddress" to wakeOnLANAddress)
     companion object {
         fun fromJson(o: JsonObj) = WindowList(o.reqString("macName"), o.reqObjects("windows", WindowInfo::fromJson),
             StreamSource.fromJson(o.reqObj("active")), o.optString("launchID"), o.optString("hostVersion"), o.optInt("protocol"),
-            o.optInt("gestures"), o.optInt("clipboard"))
+            o.optInt("gestures"), o.optInt("clipboard"), o.optBool("menuBarExtras"), o.optString("wakeOnLANAddress"))
     }
 }
 

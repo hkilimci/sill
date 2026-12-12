@@ -45,7 +45,7 @@ data class MacRow(
 ) {
     /** What the row ends in: "Not paired", "Remote", "Update Sill"…, or how a paired Mac at home is reached ("Wired", "Wi-Fi", "Direct", or nothing). */
     val word: String? get() = when {
-        found == null -> "Remote"
+        found == null -> if (saved?.effectiveWakeAddress != null) "Saved" else "Remote"
         else -> decision?.let { HomeDial.rowWord(it, found.interfaceName) }
     }
 }
@@ -82,6 +82,7 @@ class SillClient(
     /** A development build dials a Mac's plain door (the CLI without --pairing); a release never does. */
     private val allowPlain: Boolean = false,
     private val serviceType: String = "_sill._tcp.local.",
+    private val wakeSubnetFor: (InetAddress) -> String? = { null },
 ) {
     val identity: Identity = IdentityStore.loadOrCreate(identityStore)
     val saved = SavedMacs(store)
@@ -133,8 +134,11 @@ class SillClient(
             if (!seen.add(id)) continue
             rows.add(MacRow(id, s?.name ?: f.name, f, s, d))
         }
-        for (s in saved.all) if (s.macID !in seen && (s.addresses.isNotEmpty() || s.typedAddresses.isNotEmpty() || s.lastWorked != null) && !s.revoked && !s.newKey) {
-            rows.add(MacRow(s.macID, s.name, null, s, null))
+        for (s in saved.all) {
+            val hasRoute = s.addresses.isNotEmpty() || s.typedAddresses.isNotEmpty() || s.lastWorked != null
+            if (s.macID !in seen && (hasRoute || s.effectiveWakeAddress != null) && !s.revoked && !s.newKey) {
+                rows.add(MacRow(s.macID, s.name, null, s, null))
+            }
         }
         return rows
     }
@@ -243,7 +247,16 @@ class SillClient(
             override fun onConnected(list: WindowList) {
                 reconnect = null
                 status(null)
-                mac?.let { m -> saved.update(m.macID) { it.copy(lastConnectedAt = clock.wall(), bonjourName = bonjourName ?: it.bonjourName, revoked = false) } }
+                mac?.let { paired ->
+                    val learned = list.wakeOnLANAddress?.let(WakeAddress::normalize)
+                    val subnet = if (learned != null) c.localAddress?.let(wakeSubnetFor) else null
+                    saved.update(paired.macID) {
+                        it.copy(lastConnectedAt = clock.wall(), bonjourName = bonjourName ?: it.bonjourName, revoked = false,
+                            learnedWakeAddress = learned ?: it.learnedWakeAddress,
+                            learnedWakeSubnet = if (learned != null) subnet else it.learnedWakeSubnet)
+                    }
+                    if (learned != null) publishRows()
+                }
                 streamListener.onConnected(list)
             }
             override fun onMacInfo(info: MacInfo, fingerprint: ByteArray) {
@@ -379,7 +392,9 @@ class SillClient(
                 }
                 saved.save(out.mac.copy(typedAddresses = (listOfNotNull(typedAddress) + (old?.typedAddresses ?: emptyList())).distinct(),
                     lastWorked = reached ?: old?.lastWorked,
-                    addresses = old?.addresses ?: emptyList(), bonjourName = out.mac.bonjourName ?: old?.bonjourName))
+                    addresses = old?.addresses ?: emptyList(), bonjourName = out.mac.bonjourName ?: old?.bonjourName,
+                    wakeAddress = old?.wakeAddress, learnedWakeAddress = old?.learnedWakeAddress,
+                    learnedWakeSubnet = old?.learnedWakeSubnet, manualWakeSubnet = old?.manualWakeSubnet))
                 status("Paired with ${out.mac.name}.")
                 publishRows()
                 val r = rows().firstOrNull { it.saved?.macID == out.mac.macID }
@@ -388,6 +403,13 @@ class SillClient(
             is PairOutcome.Refused -> status(out.words)
             is PairOutcome.Failed -> status(out.words)
         }
+    }
+
+    fun setWakeAddress(macID: String, address: String?, subnet: String? = null) {
+        saved.update(macID) {
+            it.copy(wakeAddress = address, manualWakeSubnet = subnet.takeIf { address != null })
+        }
+        publishRows()
     }
 
     fun forget(macID: String) { saved.remove(macID); publishRows() }

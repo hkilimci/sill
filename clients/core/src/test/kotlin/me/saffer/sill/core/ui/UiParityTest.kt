@@ -154,7 +154,8 @@ class UiParityTest {
         // Settings, Desktop, Keyboard, Aa from the trailing edge, 12 apart; the strip between Apps and Aa.
         assertEquals(1000 - 22 - 4 * 66 - 3 * 12.0, l.items.getValue(BarItem.TextSize).x)
         val strip = l.items.getValue(BarItem.Strip)
-        assertEquals(22 + 66 + 12.0, strip.x)
+        assertEquals(22 + 2 * (66 + 12.0), strip.x)
+        assertEquals(Rect(100.0, 10.0, 66.0, 66.0), l.items[BarItem.Shortcuts])
         assertEquals(l.items.getValue(BarItem.TextSize).x - 12, strip.maxX)
         assertEquals(m.thumbHeight + 2 * m.thumbPad, strip.height)
         assertEquals(Rect(8.0, 86.0 + 8, 1000 - 16.0, 710 - 86 - 16.0), l.panel)
@@ -184,6 +185,25 @@ class UiParityTest {
         assertEquals(listOf(6, 6), compact.caps.map { it.size })
         assertTrue(compact.caps.flatten().all { it.width >= 44 && it.height >= 44 })
         assertTrue(h.trackpad.height > 200)
+    }
+
+    @Test fun hidingThePortraitTrackpadGivesItsRoomToThePicture() {
+        for ((size, phone) in listOf(Size(412.0, 892.0) to true, Size(710.0, 1000.0) to false)) {
+            val normal = StreamLayout.of(size, phone)
+            val expanded = StreamLayout.of(size, phone, trackpadVisible = false)
+            assertEquals(0.0, expanded.trackpad?.height)
+            assertTrue(expanded.panel.height > normal.panel.height)
+            assertTrue(expanded.drawer.height > 100 && expanded.settings.height > 100)
+            assertTrue(expanded.caps.flatten().all { it.maxY <= size.height })
+        }
+    }
+
+    @Test fun editingButtonsUseOnlyCommandAndReleaseIt() {
+        for ((key, usage) in KeyRow.editing.drop(2).zip(listOf(0x06, 0x19, 0x04))) {
+            val (events, latch) = KeyRow.tap(key, me.saffer.sill.core.Modifiers.SHIFT)
+            assertEquals(KeyRow.press(usage, me.saffer.sill.core.Modifiers.COMMAND), events)
+            assertEquals(0L, latch)
+        }
     }
 
     @Test fun textScaleIsTheAaControls() {
@@ -244,7 +264,7 @@ class UiParityTest {
         assertTrue(effects.isEmpty())
         // The ruler: a plain tap changes nothing; a drag of one detent applies once, on release.
         ui.rulerDown(); assertTrue(ui.state.scaleOpen); ui.rulerUp()
-        assertNull(ui.state.textScale)
+        assertEquals(1.0, ui.state.textScale)
         ui.rulerDown(); assertTrue(ui.rulerMoved(45.0, 44.0)); assertFalse(ui.rulerMoved(50.0, 44.0)); effects.clear(); ui.rulerUp()
         assertEquals(1.25, ui.state.textScale); assertEquals(listOf<StreamUi.Effect>(StreamUi.Effect.SendViewport), effects)
         // The Menus pull-down over the panel: the keyboard comes back only when it goes.

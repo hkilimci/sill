@@ -8,6 +8,7 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.RectF
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,9 +20,12 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import me.saffer.sill.core.ClientListener
@@ -30,7 +34,9 @@ import me.saffer.sill.core.MacRow
 import me.saffer.sill.core.PairLink
 import me.saffer.sill.core.PairOutcome
 import me.saffer.sill.core.PairingPrompt
+import me.saffer.sill.core.SavedMac
 import me.saffer.sill.core.SillSession
+import me.saffer.sill.core.WakeAddress
 import me.saffer.sill.core.ui.ConnectLayout
 import me.saffer.sill.core.ui.Copy
 import me.saffer.sill.core.ui.PlatformCopy
@@ -43,6 +49,7 @@ import me.saffer.sill.core.ui.Symbol
 import me.saffer.sill.core.ui.TextStyle
 import me.saffer.sill.core.ui.Type
 import me.saffer.sill.core.ui.Ui
+import java.io.IOException
 import kotlin.math.max
 
 /**
@@ -155,21 +162,126 @@ class ConnectActivity : Activity(), ClientListener {
         card.showLink(parsed.link.name, url)
     }
 
+    private fun macOptions(anchor: View, macID: String) {
+        val mac = app.client.saved.byID(macID) ?: return
+        PopupMenu(this, anchor, Gravity.END).apply {
+            if (!mac.revoked && !mac.newKey) {
+                if (mac.effectiveWakeAddress != null) {
+                    menu.add("Wake Mac").setOnMenuItemClickListener { wakeMac(macID); true }
+                }
+                menu.add(if (mac.effectiveWakeAddress == null) "Set up Wake-on-LAN…" else "Edit Wake-on-LAN…")
+                    .setOnMenuItemClickListener { editWakeAddress(mac); true }
+            }
+            menu.add("Forget Mac…").setOnMenuItemClickListener {
+                AlertDialog.Builder(this@ConnectActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setMessage("Forget ${mac.name}? You’ll pair again to use it.")
+                    .setPositiveButton("Forget") { _, _ -> app.client.forget(macID) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+                true
+            }
+        }.show()
+    }
+
+    private fun editWakeAddress(mac: SavedMac) {
+        val field = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            isSingleLine = true
+            hint = "MAC address, e.g. 02:1A:2B:3C:4D:5E"
+            setText(mac.wakeAddress)
+        }
+        val form = LinearLayout(this).apply {
+            val padding = dp(24.0).toInt()
+            setPadding(padding, 0, padding, 0)
+            addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val builder = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Wake-on-LAN")
+            .setMessage(mac.learnedWakeAddress?.let {
+                "Detected on ${mac.name}: $it. To enter a different adapter address, first join that adapter’s local network."
+            } ?: "Connect to ${mac.name} while it is awake to detect its MAC address and network. To set up manually, join its local network first.")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null)
+        if (mac.wakeAddress != null) {
+            builder.setNeutralButton(if (mac.learnedWakeAddress != null) "Use automatic" else "Remove") { _, _ -> app.client.setWakeAddress(mac.macID, null) }
+        }
+        val dialog = builder.create()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        field.requestFocus()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val normalized = WakeAddress.normalize(field.text.toString())
+            if (normalized == null) {
+                field.error = "Enter a valid network adapter MAC address."
+            } else {
+                val existing = app.client.saved.byID(mac.macID)
+                val manual = existing?.takeIf { it.wakeAddress == normalized }?.manualWakeSubnet
+                val matchesLearned = existing != null && existing.learnedWakeAddress == normalized && existing.learnedWakeSubnet != null
+                val connectivity = getSystemService(ConnectivityManager::class.java)
+                val subnet = manual ?: if (matchesLearned) null else connectivity?.let(WakeOnLan::setupSubnet)
+                if (!matchesLearned && subnet == null) {
+                    field.error = "Join the Mac’s local network with one Wi-Fi or Ethernet connection."
+                    return@setOnClickListener
+                }
+                app.client.setWakeAddress(mac.macID, normalized, subnet)
+                dialog.dismiss()
+            }
+        }
+    }
+
+    private fun wakeMac(macID: String) {
+        val mac = app.client.saved.byID(macID)?.takeUnless { it.revoked || it.newKey } ?: return
+        val address = mac.effectiveWakeAddress ?: return
+        val subnet = mac.effectiveWakeSubnet
+        if (subnet == null) {
+            onStatus("Connect to ${mac.name} once on its local network, or set up Wake-on-LAN there again.")
+            return
+        }
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        Thread({
+            val result = try {
+                if (connectivity != null && WakeOnLan.wake(connectivity, address, subnet)) {
+                    "Wake packet sent to ${mac.name}. Connect when the Mac is ready."
+                } else {
+                    "Join the Mac’s saved local network. If two links share its subnet, disconnect one and try again."
+                }
+            } catch (_: IOException) {
+                "Couldn’t send the wake packet. Check your local network and try again."
+            } catch (_: SecurityException) {
+                "Sill couldn’t access the local network to send the wake packet."
+            }
+            runOnUiThread { if (app.ui === this) onStatus(result) }
+        }, "sill-wake-on-lan").start()
+    }
+
     // ClientListener (worker threads)
 
     override fun onRows(rows: List<MacRow>) = runOnUiThread {
         this.rows.removeAllViews()
-        for (r in rows) this.rows.addView(MacRowView(this, dp, r).apply {
-            setOnClickListener { app.client.connect(r) }
-            setOnLongClickListener {
-                r.saved?.let { s ->
-                    AlertDialog.Builder(this@ConnectActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                        .setMessage("Forget ${s.name}? You’ll pair again to use it.")
-                        .setPositiveButton("Forget") { _, _ -> app.client.forget(s.macID) }.setNegativeButton("Cancel", null).show()
-                }
-                true
+        for (entry in rows) {
+            val mac = entry.saved
+            val row = MacRowView(this, dp, entry).apply {
+                setOnClickListener { app.client.connect(entry) }
             }
-        })
+            if (mac == null) {
+                this.rows.addView(row)
+                continue
+            }
+            val options = label(Type.rowTitle, Palette.muted).apply {
+                text = "⋮"
+                gravity = Gravity.CENTER
+                isFocusable = true
+                contentDescription = "Options for ${entry.name}"
+                setOnClickListener { macOptions(it, mac.macID) }
+            }
+            row.setOnLongClickListener { macOptions(options, mac.macID); true }
+            this.rows.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(row, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(options, LinearLayout.LayoutParams(dp(Targets.MIN).toInt(), dp(Ui.connectRowHeight).toInt()))
+            })
+        }
     }
     override fun onStatus(text: String?) = runOnUiThread { status.text = text ?: "Looking for Macs…" }
     override fun onPairingPrompt(prompt: PairingPrompt) = runOnUiThread { card.showPrompt(prompt) }
@@ -228,7 +340,7 @@ class MacRowView(context: Context, private val dp: Dp, private val row: MacRow) 
     private val rect = RectF()
 
     init {
-        isClickable = true; isFocusable = true; isLongClickable = true
+        isClickable = true; isFocusable = true
         contentDescription = listOfNotNull(row.name, row.word).joinToString(", ")
     }
 

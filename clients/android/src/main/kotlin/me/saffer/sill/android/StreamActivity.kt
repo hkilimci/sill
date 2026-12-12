@@ -19,7 +19,6 @@ import android.text.InputType
 import android.view.Choreographer
 import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.WindowManager
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -27,6 +26,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -51,6 +51,7 @@ import me.saffer.sill.core.Viewport
 import me.saffer.sill.core.WindowList
 import me.saffer.sill.core.FetchMenu
 import me.saffer.sill.core.MacMenu
+import me.saffer.sill.core.MenuBarReply
 import me.saffer.sill.core.PressMenuItem
 import me.saffer.sill.core.ui.MacMenus
 import me.saffer.sill.core.ui.BarItem
@@ -70,6 +71,7 @@ import me.saffer.sill.core.ui.StreamUi
 import me.saffer.sill.core.ui.Symbol
 import me.saffer.sill.core.ui.Ui
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * The stream screen (StreamScreen and PortraitStreamScreen): core's StreamLayout places every part
@@ -96,6 +98,7 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
     private lateinit var strip: StripView
     private lateinit var apps: BarButton
     private lateinit var keyboard: BarButton
+    private lateinit var shortcutsButton: BarButton
     private lateinit var desktop: BarButton
     private lateinit var settingsButton: BarButton
     private lateinit var menusButton: BarButton
@@ -115,7 +118,14 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
     private lateinit var panel: SettingsPanelView
     private lateinit var lights: LightsView
     private val dims = ArrayList<Catcher>()
-    private var caps: List<KeyCapView> = emptyList()
+    private lateinit var shortcuts: List<ShortcutBar>
+    private lateinit var menuBar: MenuBarExtrasDialog
+    private var menuBarCanReturn = false
+    private var shortcutsOpen = false
+    private var keyboardShortcutsDismissed = false
+    private var landscapeShortcutsVisible = false
+    private var imeBottom = 0
+    private var viewportArea: Rect? = null
 
     private val decoder = HevcSurfaceDecoder { w, h -> runOnUiThread { videoW = w; videoH = h; relayout() } }
     private var videoW = 0
@@ -133,7 +143,6 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
     private var fold: FoldInfo = FoldInfo.Inferred
     private lateinit var foldReader: FoldReader
     private var layout: StreamLayout? = null
-    private var videoBox = PxBox(0, 0, 1, 1)
     private var sentViewport: Viewport? = null
     private var macPointer: Pair<Double, Double>? = null
     private var ownPointer: Pair<Double, Double>? = null
@@ -167,6 +176,7 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         strip = StripView(this, dp)
         apps = BarButton(this, dp, Symbol.Magnifier, Copy.apps)
         keyboard = BarButton(this, dp, Symbol.Keyboard, Copy.keyboard)
+        shortcutsButton = BarButton(this, dp, Symbol.Shortcuts, "Shortcuts")
         desktop = BarButton(this, dp, Symbol.Desktop, Copy.desktop).apply { contentDescription = Copy.showDesktop }
         settingsButton = BarButton(this, dp, Symbol.Gear, Copy.settings)
         menusButton = BarButton(this, dp, Symbol.Menus, Copy.menus)
@@ -176,7 +186,16 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         drawer = DrawerView(this, dp)
         panel = SettingsPanelView(this, dp)
         lights = LightsView(this, dp)
-        for (v in listOf(barBg, backdrop, surface, outline, pointer, input, strip, apps, menusButton, keyboard, desktop, settingsButton, aa, pad)) root.addView(v)
+        shortcuts = List(2) { ShortcutBar(this, dp, ::tapKey) }
+        menuBar = MenuBarExtrasDialog(this, main, { session?.requestMenuBar(it) == true }, onDesktop = { canReturn ->
+            menuBarCanReturn = canReturn
+            ui.closeDrawer()
+        }, onReturn = {
+            menuBarCanReturn = false
+            ui.closeDrawer()
+        })
+        for (v in listOf(barBg, backdrop, surface, outline, pointer, input, strip, apps, menusButton, keyboard, shortcutsButton, desktop, settingsButton, aa, pad)) root.addView(v)
+        shortcuts.forEach { root.addView(it) }
         root.addView(drawer); root.addView(panel); root.addView(lights)
         drawer.visibility = View.GONE; panel.visibility = View.GONE
 
@@ -193,6 +212,7 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
     override fun onDestroy() {
         app.router.detach(this)
         if (::menuPopup.isInitialized) menuPopup.dismiss()
+        if (::menuBar.isInitialized) menuBar.close()
         macMenus.onTop = {}; macMenus.reset()
         if (app.streamScreen === this) app.streamScreen = null
         main.removeCallbacksAndMessages(null)
@@ -228,11 +248,21 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
 
     private fun wire() {
         apps.onTap = { ui.tapApps() }
+        shortcutsButton.onTap = {
+            shortcutsOpen = !landscapeShortcutsVisible
+            keyboardShortcutsDismissed = landscapeShortcutsVisible && ui.state.keyboardShown
+            if (shortcutsOpen) {
+                ui.closeDrawer()
+                ui.closeWindowMenu()
+                ui.closeSettings()
+            }
+            relayout()
+        }
         keyboard.onTap = { ui.tapKeyboard() }
         desktop.onTap = { ui.tapDesktop() }
         settingsButton.onTap = { ui.tapSettings() }
         menusButton.onTap = { menuPopup.showTop() }
-        aa.onDown = { aa.snap(ui.state.textScale ?: 1.0); ui.rulerDown() }
+        aa.onDown = { aa.snap(ui.state.textScale); ui.rulerDown() }
         aa.onMoved = { dx -> ui.rulerMoved(dx, layout?.rulerStep ?: Ui.rulerStepRegular).also { aa.live = ui.rulerLive } }
         aa.onUp = { ui.rulerUp() }
         aa.onStep = { up -> ui.stepScale(up) }
@@ -245,10 +275,13 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         lights.onDismiss = { ui.closeWindowMenu() }
         drawer.onPickWindow = { id -> session?.select(StreamSource.Window(id)); ui.closeDrawer() }
         drawer.onLaunch = { b -> session?.launch(b); ui.closeDrawer() }
+        drawer.onMenuBar = { menuBar.open() }
+        drawer.onMenuBarReturn = { menuBar.returnToSource() }
         panel.onChange = { c -> changeSettings(c) }
         panel.onDone = { ui.closeSettings() }
         panel.onDisconnect = { app.client.disconnect(); finish() }
         panel.onKeepScreenOn = { on -> prefs.edit().putString(KEEP_SCREEN_ON, if (on) "1" else "0").apply(); applyKeepScreenOn(); refreshPanel() }
+        panel.onPortraitTrackpad = ::setPortraitTrackpad
         applyKeepScreenOn()
         pad.tracker.latched = { ui.state.latched }
         pad.tracker.onLatchSpent = { ui.latch(0) }
@@ -262,7 +295,11 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         for (e in effects) when (e) {
             is StreamUi.Effect.Keyboard -> setIme(e.shown)
             StreamUi.Effect.SendViewport -> scheduleViewport()
-            StreamUi.Effect.SelectDesktop -> session?.select(StreamSource.Desktop)
+            StreamUi.Effect.SelectDesktop -> {
+                menuBarCanReturn = false
+                if (s.drawerOpen) refreshDrawer()
+                session?.select(StreamSource.Desktop)
+            }
         }
         apps.open = s.drawerOpen
         apps.contentDescription = if (s.drawerOpen) Copy.closeAppList else Copy.openAppList
@@ -273,11 +310,8 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         aa.scale = s.textScale
         aa.unfold(s.scaleOpen)
         fadeOthers(s.scaleOpen)
-        for (c in caps) c.lit = when (val k = c.key) {
-            is KeyRow.Key.Modifier -> s.latched and k.bit != 0L
-            KeyRow.Key.Keyboard -> s.keyboardShown
-            else -> false
-        }
+        if (!s.keyboardShown) keyboardShortcutsDismissed = false
+        root.post { if (!isDestroyed) relayout() }
         strip.menuFor = s.windowMenu
         showLights(s.windowMenu)
         showDrawer(s.drawerOpen)
@@ -287,7 +321,7 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
     /** The Aa ruler open: everything else in the bar fades and takes no touch. */
     private fun fadeOthers(open: Boolean) {
         val target = if (open) 0.2f else 1f
-        for (v in listOf(apps, menusButton, keyboard, desktop, settingsButton, strip)) v.isEnabled = !open
+        for (v in listOf(apps, menusButton, keyboard, shortcutsButton, desktop, settingsButton, strip)) v.isEnabled = !open
         if (faded == target) return
         fadeAnim?.cancel()
         val from = faded
@@ -295,7 +329,7 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         if (Motions.reduced) { fadeAnim?.end() }
     }
 
-    private fun applyFade() { for (v in listOf(apps, menusButton, keyboard, desktop, settingsButton, strip)) v.alpha = faded }
+    private fun applyFade() { for (v in listOf(apps, menusButton, keyboard, shortcutsButton, desktop, settingsButton, strip)) v.alpha = faded }
 
     private fun showLights(id: Long?) {
         val l = layout
@@ -362,40 +396,55 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
 
     private fun relayout() {
         if (!::root.isInitialized || root.width == 0 || root.height == 0) return
-        val win = Size(dp.px.dp(root.width), dp.px.dp(root.height))
-        val safe = insets.safe(win)
         val loc = IntArray(2); root.getLocationInWindow(loc)
+        val imeVisible = ui.state.keyboardShown && imeBottom > 0
+        val windowBottom = if (imeVisible) keyboardWindowBottom() else loc[1] + root.height
+        // An IME can shrink Android's content view. Use the window before that shrink to choose the layout.
+        val win = Size(dp.px.dp(root.width), dp.px.dp(max(root.height, windowBottom - loc[1])))
+        val safe = insets.safe(win)
         fold = FoldMapping.info(reading, loc[0] + dp.px.of(insets.left), loc[1] + dp.px.of(insets.top), dp.density, safe)
         val active = list?.active
         val video = Size(videoW.toDouble(), videoH.toDouble())
-        val fitted = active is StreamSource.Window && (ui.state.textScale != null || ledger.host?.stream?.onVirtualDisplay == true)
+        val fitMacWindow = active is StreamSource.Window
         val l = StreamLayout.of(safe, phone = resources.configuration.smallestScreenWidthDp < 600, menus = macMenus.state.hasMenus,
-            spotlight = active == StreamSource.Desktop, video = video, fold = fold, aspect = DuoPosture.paneAspect(video, fitted))
+            spotlight = active == StreamSource.Desktop, video = video, fold = fold, aspect = DuoPosture.paneAspect(video, fitMacWindow),
+            trackpadVisible = portraitTrackpad, fitMacWindow = fitMacWindow)
         layout = l
         val ox = insets.left; val oy = insets.top
         fun box(r: Rect) = dp.px.box(r, ox, oy)
 
         root.place(barBg, (l as? StreamLayout.Landscape)?.let { PxBox(0, 0, root.width, dp.px.of(oy + it.bar.height)) })
-        val pb = box(l.panel)
+        val keyboardTop = if (imeVisible) {
+            (dp.px.dp(windowBottom - imeBottom - loc[1]) - insets.top).coerceIn(0.0, safe.height)
+        } else null
+        val shortcutTop = placeShortcuts(l, keyboardTop, active == StreamSource.Desktop, ::box)
+        val clearBottom = shortcutTop?.minus(8) ?: keyboardTop?.minus(8)
+        val placement = PicturePlacement(l, clearBottom, fitMacWindow)
+        viewportArea = placement.viewport
+        val pb = box(placement.picture)
         root.place(backdrop, pb); root.place(outline, pb); root.place(pointer, pb); root.place(input, pb)
-        val fit = FrameMapping.fit(if (videoW > 0) videoW.toDouble() else 16.0, if (videoH > 0) videoH.toDouble() else 10.0, pb.width.toDouble(), pb.height.toDouble())
-        videoBox = PxBox(pb.left + fit.x.toInt(), pb.top + fit.y.toInt(), pb.left + (fit.x + fit.w).toInt(), pb.top + (fit.y + fit.h).toInt())
-        root.place(surface, videoBox)
+        val fit = placement.frame(video, pb)
+        root.place(surface, PxBox(pb.left + fit.x.roundToInt(), pb.top + fit.y.roundToInt(),
+            pb.left + (fit.x + fit.w).roundToInt(), pb.top + (fit.y + fit.h).roundToInt()))
         gestures.frameRect = fit
         pointer.frame = android.graphics.RectF(fit.x.toFloat(), fit.y.toFloat(), (fit.x + fit.w).toFloat(), (fit.y + fit.h).toFloat())
+        pointer.invalidate()
 
         val phoneRow = l is StreamLayout.Phone
-        for (b in listOf(apps, menusButton, keyboard, desktop, settingsButton)) {
+        for (b in listOf(apps, menusButton, keyboard, shortcutsButton, desktop, settingsButton)) {
             b.radius = l.buttonRadius; b.iconSize = l.buttonIcon; b.spacing = l.buttonSpacing
             b.iconBox = if (phoneRow) PortraitMetrics.phoneIconBox else null
             b.invalidate()
         }
         root.place(apps, l.items[BarItem.Apps]?.let(::box))
         root.place(keyboard, l.items[BarItem.Keyboard]?.let(::box))
+        root.place(shortcutsButton, l.items[BarItem.Shortcuts]?.let(::box))
         root.place(desktop, l.items[BarItem.Desktop]?.let(::box))
         root.place(settingsButton, l.items[BarItem.Settings]?.let(::box))
         root.place(menusButton, l.items[BarItem.Menus]?.let(::box))
         val aaRect = l.items[BarItem.TextSize]
+        aa.isEnabled = active is StreamSource.Window
+        aa.alpha = if (aa.isEnabled) 1f else 0.4f
         if (aaRect != null) {
             val rb = box(l.ruler.copy(y = aaRect.y, height = aaRect.height))
             val left = minOf(rb.left, box(aaRect).left); val right = maxOf(rb.right, box(aaRect).right)
@@ -411,8 +460,8 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         strip.spacing = l.thumbSpacing; strip.pad = l.thumbPad; strip.fade = l.thumbFade; strip.badge = l.badge
         root.place(strip, l.items[BarItem.Strip]?.let(::box))
 
-        placeCaps(l, ::box)
-        root.place(pad, l.trackpad?.let(::box))
+        val padArea = l.trackpad?.endingAt(keyboardTop)?.takeIf { it.height > 0 }
+        root.place(pad, padArea?.let(::box))
         pad.setSpan(l.trackpadSpan)
 
         root.place(drawer, box(l.drawer))
@@ -421,7 +470,7 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         root.place(lights, PxBox(0, 0, root.width, root.height))
         placeDims(l.dim.map(::box))
 
-        root.systemGestureExclusionRects = listOfNotNull(l.items[BarItem.Strip], l.trackpad, l.items[BarItem.TextSize]?.let { l.ruler }).map {
+        root.systemGestureExclusionRects = listOfNotNull(l.items[BarItem.Strip], padArea, aaRect?.takeIf { aa.isEnabled }?.let { l.ruler }).map {
             val b = box(it); android.graphics.Rect(b.left, b.top, b.right, b.bottom)
         }
         root.requestLayout()
@@ -430,26 +479,44 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         scheduleViewport()
     }
 
-    private fun placeCaps(l: StreamLayout, box: (Rect) -> PxBox) {
-        val keys: List<KeyRow.Key> = when (l) {
-            is StreamLayout.Halves -> l.keys.flatten()
-            is StreamLayout.Phone -> KeyRow.phone
+    private fun keyboardWindowBottom(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        windowManager.currentWindowMetrics.bounds.height()
+    } else window.decorView.height
+
+    private fun placeShortcuts(l: StreamLayout, keyboardTop: Double?, spotlight: Boolean, box: (Rect) -> PxBox): Double? {
+        val state = ui.state
+        val wasLandscape = landscapeShortcutsVisible
+        landscapeShortcutsVisible = l is StreamLayout.Landscape && !state.overStream && !state.scaleOpen &&
+            !state.menusOpen && (shortcutsOpen || state.keyboardShown && !keyboardShortcutsDismissed)
+        shortcutsButton.open = landscapeShortcutsVisible
+        shortcutsButton.contentDescription = if (landscapeShortcutsVisible) "Hide shortcuts" else "Show shortcuts"
+        if (l is StreamLayout.Landscape && wasLandscape && !landscapeShortcutsVisible) ui.latch(0)
+        val height = ShortcutPlacement.height
+        val full = KeyRow.full(spotlight)
+        val rows: List<Pair<Rect, List<KeyRow.Key>>> = when {
+            state.overStream || state.scaleOpen || state.menusOpen -> emptyList()
+            l is StreamLayout.Landscape && !landscapeShortcutsVisible -> emptyList()
+            keyboardTop != null || l is StreamLayout.Landscape -> {
+                val normalTop = (l as? StreamLayout.Landscape)?.bar?.maxY?.plus(ShortcutPlacement.gap) ?: 0.0
+                val room = ShortcutPlacement.room(l.size.width, normalTop, keyboardTop, fold)
+                val keys = if (l is StreamLayout.Phone) listOf(KeyRow.Key.Keyboard) + KeyRow.phone else full
+                listOfNotNull(room?.let { it to (keys + KeyRow.editing) })
+            }
+            l is StreamLayout.Halves -> l.caps.zip(l.keys).mapIndexedNotNull { i, (caps, keys) ->
+                val first = caps.firstOrNull() ?: return@mapIndexedNotNull null
+                val room = Rect(first.minX, first.midY - height / 2, caps.last().maxX - first.minX, height)
+                room to if (i == l.keys.lastIndex) keys + KeyRow.editing else keys
+            }
+            l is StreamLayout.Phone -> listOf(l.layout.keys.copy(y = l.layout.keys.midY - height / 2) to (KeyRow.phone + KeyRow.editing))
             else -> emptyList()
         }
-        val rects = l.caps.flatten()
-        if (caps.map { it.key } != keys) {
-            caps.forEach { root.removeView(it) }
-            caps = keys.map { k -> KeyCapView(this, dp, k).also { it.onTap = ::tapKey; root.addView(it, root.indexOfChild(pad)) } }
-            onUi(ui.state, emptyList())
+        shortcuts.forEachIndexed { i, bar ->
+            val (room, rowKeys) = rows.getOrNull(i) ?: run { root.place(bar, null); return@forEachIndexed }
+            val keys = if (i == 0) listOf(KeyRow.Key.Trackpad) + rowKeys else rowKeys
+            bar.update(keys, state.latched, state.keyboardShown, portraitTrackpad)
+            root.place(bar, box(ShortcutBar.centred(room, keys)))
         }
-        val gap = (l as? StreamLayout.Halves)?.metrics?.keyGap ?: me.saffer.sill.core.ui.PhonePortraitLayout.gap
-        caps.zip(rects).forEach { (v, r) ->
-            val t = Targets.expand(r, gap / 2)
-            val tb = box(t); val rb = box(r)
-            root.place(v, tb)
-            v.drawn = android.graphics.RectF((rb.left - tb.left).toFloat(), (rb.top - tb.top).toFloat(), (rb.right - tb.left).toFloat(), (rb.bottom - tb.top).toFloat())
-            v.invalidate()
-        }
+        return rows.firstOrNull()?.first?.minY?.takeIf { keyboardTop != null }
     }
 
     private fun placeDims(boxes: List<PxBox>) {
@@ -465,19 +532,26 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
 
     private fun onInsets(wi: WindowInsets) {
         val d = dp.density
+        val oldIme = imeBottom
         val new = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val i = wi.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             // The keyboard came or went by itself (the system's hide key): the Keyboard button follows,
             // only for the stream's own input (not the drawer's search field).
-            if (currentFocus === input || !wi.isVisible(WindowInsets.Type.ime())) ui.keyboardChanged(wi.isVisible(WindowInsets.Type.ime()) && currentFocus === input)
+            val keyboard = wi.isVisible(WindowInsets.Type.ime())
+            imeBottom = if (keyboard && currentFocus === input) wi.getInsets(WindowInsets.Type.ime()).bottom else 0
+            if (currentFocus === input || !keyboard) ui.keyboardChanged(keyboard && currentFocus === input)
             Insets(i.left / d, i.top / d, i.right / d, i.bottom / d)
         } else {
             @Suppress("DEPRECATION") val c = wi.displayCutout
             @Suppress("DEPRECATION")
+            val bottom = wi.systemWindowInsetBottom.takeIf { it - wi.stableInsetBottom > dp(60.0) } ?: 0
+            imeBottom = if (currentFocus === input) bottom else 0
+            if (currentFocus === input) ui.keyboardChanged(imeBottom > 0)
+            @Suppress("DEPRECATION")
             Insets(max(wi.stableInsetLeft, c?.safeInsetLeft ?: 0) / d, max(wi.stableInsetTop, c?.safeInsetTop ?: 0) / d,
                 max(wi.stableInsetRight, c?.safeInsetRight ?: 0) / d, max(wi.stableInsetBottom, c?.safeInsetBottom ?: 0) / d)
         }
-        if (new != insets) { insets = new; root.post { relayout() } }
+        if (new != insets || oldIme != imeBottom) { insets = new; root.post { relayout() } }
     }
 
     // MARK: Viewport
@@ -491,14 +565,14 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
     }
 
     private fun sendViewport() {
-        val l = layout ?: return
-        val area = (l as? StreamLayout.Phone)?.viewport ?: l.panel
+        val area = viewportArea ?: return
         if (area.width <= 0 || area.height <= 0) return
         @Suppress("DEPRECATION")
         val rate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display?.refreshRate else windowManager.defaultDisplay.refreshRate
         val lowPower = (getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode
         val fps = if (!lowPower && (rate ?: 60f) >= 100f) 120 else 60
-        val v = Viewport(area.width, area.height, ui.state.textScale, fps = fps)
+        val scale = ui.state.textScale.takeIf { list?.active is StreamSource.Window }
+        val v = Viewport(area.width, area.height, scale, fps = fps)
         if (v == sentViewport) return
         sentViewport = v
         session?.setViewport(v)
@@ -576,6 +650,10 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
 
     private fun tapKey(k: KeyRow.Key) {
         if (k == KeyRow.Key.Keyboard) { ui.tapKeyboard(); return }
+        if (k == KeyRow.Key.Trackpad) {
+            setPortraitTrackpad(!portraitTrackpad)
+            return
+        }
         val (events, latch) = KeyRow.tap(k, ui.state.latched)
         events.forEach { session?.input(it) }
         ui.latch(latch)
@@ -614,6 +692,15 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
 
     private val prefs by lazy { getSharedPreferences("sill", Context.MODE_PRIVATE) }
     /** On unless turned off: this screen exists only while connected, so it is "while connected". */
+    private val portraitTrackpad get() = prefs.getBoolean("Sill.portraitTrackpad", true)
+
+    private fun setPortraitTrackpad(on: Boolean) {
+        prefs.edit().putBoolean("Sill.portraitTrackpad", on).apply()
+        if (!on) pad.tracker.cancel()
+        refreshPanel()
+        relayout()
+    }
+
     private val keepScreenOn get() = prefs.getString(KEEP_SCREEN_ON, null) != "0"
 
     /** The window's keep-screen-on flag, as a video player's: a stream only watched never dims or locks. */
@@ -639,6 +726,11 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
 
     private fun closeOne(leave: Boolean): Boolean {
         val s = ui.state
+        if (landscapeShortcutsVisible && !s.keyboardShown) {
+            shortcutsOpen = false
+            relayout()
+            return true
+        }
         when (BackPlan.next(s.scaleOpen, s.windowMenu != null, s.drawerOpen, s.settingsOpen)) {
             BackPlan.Step.Ruler -> ui.rulerUp()
             BackPlan.Step.Lights -> ui.closeWindowMenu()
@@ -692,7 +784,7 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         val wanted = if (!pm.isPowerSaveMode && (rate ?: 60f) >= 100f) 120 else 60
         val noun = if (resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
         panel.update(PanelModel(app.sessionMac, noun, ledger.host, ledger.displayed, wanted, pm.isPowerSaveMode, olderMac, problem,
-            { f -> ledger.pendingSince(f) }, now(), keepScreenOn))
+            { f -> ledger.pendingSince(f) }, now(), keepScreenOn, portraitTrackpad))
     }
 
     private fun refreshStrip() {
@@ -705,7 +797,8 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
 
     private fun refreshDrawer() {
         val l = list ?: return
-        drawer.update(l.windows, (l.active as? StreamSource.Window)?.id, appList, icons)
+        drawer.update(l.windows, (l.active as? StreamSource.Window)?.id, appList, icons,
+            l.menuBarExtras == true, menuBarCanReturn)
     }
 
     private fun orderKey() = "Sill.windowOrder.${app.sessionMac}"
@@ -719,6 +812,7 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         val sourceChanged = this.list?.active != list.active
         if (this.list == null) listAt = now()
         this.list = list
+        if (list.active != StreamSource.Desktop || list.menuBarExtras != true) menuBarCanReturn = false
         ui.windowsChanged(list.windows.map { it.id }.toSet())
         refreshStrip()
         if (ui.state.drawerOpen) refreshDrawer()
@@ -752,6 +846,7 @@ class StreamActivity : Activity(), SessionListener, SurfaceHolder.Callback {
         lastClip = text
         (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Mac", text))
     }
+    override fun onMenuBarReply(reply: MenuBarReply) = runOnUiThread { menuBar.receive(reply) }
     override fun onMacMenu(menu: MacMenu) = runOnUiThread { macMenus.receive(menu) }
     override fun onStats(stats: ClientStats) = runOnUiThread {
         stats.rttMaxMs?.let { rttMax = it }

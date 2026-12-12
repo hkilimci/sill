@@ -113,11 +113,15 @@ class AppRowView(context: Context, private val dp: Dp, val name: String, val ico
 class DrawerView(context: Context, dp: Dp) : Sheet(context, dp) {
     var onPickWindow: (Long) -> Unit = {}
     var onLaunch: (String) -> Unit = {}
+    var onMenuBar: () -> Unit = {}
+    var onMenuBarReturn: () -> Unit = {}
     private val search = SearchField(context, dp)
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = ScrollView(context).apply { addView(list); isVerticalScrollBarEnabled = true; overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS }
     private var windows: List<WindowInfo> = emptyList()
     private var active: Long? = null
+    private var menuBar = false
+    private var menuBarReturn = false
     private var apps: List<AppInfo> = emptyList()
     private var icons: Map<String, Bitmap> = emptyMap()
 
@@ -132,8 +136,10 @@ class DrawerView(context: Context, dp: Dp) : Sheet(context, dp) {
 
     fun setMac(name: String) { search.field.hint = Copy.searchApps(name.ifEmpty { "the Mac" }) }
 
-    fun update(windows: List<WindowInfo>, active: Long?, apps: List<AppInfo>, icons: Map<String, Bitmap>) {
+    fun update(windows: List<WindowInfo>, active: Long?, apps: List<AppInfo>, icons: Map<String, Bitmap>,
+               menuBar: Boolean, menuBarReturn: Boolean) {
         this.windows = windows; this.active = active; this.apps = apps; this.icons = icons
+        this.menuBar = menuBar; this.menuBarReturn = menuBarReturn
         rebuild()
     }
 
@@ -143,6 +149,14 @@ class DrawerView(context: Context, dp: Dp) : Sheet(context, dp) {
         list.removeAllViews()
         val q = search.field.text.toString().trim()
         fun match(n: String) = q.isEmpty() || n.contains(q, ignoreCase = true)
+        if (menuBar && q.isEmpty()) {
+            list.addView(AppRowView(context, dp, "Menu Bar", null, null, Ui.closedRowHeight).apply {
+                setOnClickListener { onMenuBar() }
+            })
+            if (menuBarReturn) list.addView(AppRowView(context, dp, "Return to previous view", null, null, Ui.closedRowHeight).apply {
+                setOnClickListener { onMenuBarReturn() }
+            })
+        }
         val open = windows.groupBy { it.bundleID }.entries.filter { match(it.value.first().appName) }
         if (open.isNotEmpty()) {
             list.addView(header(Copy.openNow))

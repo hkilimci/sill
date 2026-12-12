@@ -1,9 +1,11 @@
 package me.saffer.sill.android
 
+import me.saffer.sill.core.FrameMapping
 import me.saffer.sill.core.ui.DuoPosture
 import me.saffer.sill.core.ui.FoldInfo
 import me.saffer.sill.core.ui.Rect
 import me.saffer.sill.core.ui.Size
+import me.saffer.sill.core.ui.StreamLayout
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -33,11 +35,50 @@ class Px(val density: Double) {
 data class Insets(val left: Double, val top: Double, val right: Double, val bottom: Double) {
     /**
      * The room the layout gets inside a window of `window` dp: every edge's bars and cutout taken
-     * off (the iOS app's safe area), the keyboard never (nothing moves when it comes up).
+     * off. The keyboard is measured separately so the picture and shortcuts can clear it.
      */
     fun safe(window: Size) = Size(max(0.0, window.width - left - right), max(0.0, window.height - top - bottom))
 
     companion object { val zero = Insets(0.0, 0.0, 0.0, 0.0) }
+}
+
+/** The shortcut strip goes on the leading page and can move above a hinge to clear the keyboard. */
+internal object ShortcutPlacement {
+    const val height = 48.0
+    const val gap = 6.0
+
+    fun room(width: Double, normalTop: Double, keyboardTop: Double?, fold: FoldInfo): Rect? {
+        var top = keyboardTop?.minus(height + gap) ?: normalTop
+        fold.horizontalBand?.let { band ->
+            if (top < band.maxY && top + height > band.minY) top = band.minY - gap - height
+        }
+        val right = fold.verticalBand?.minX ?: width
+        if (top < 0 || right <= 2 * gap) return null
+        return Rect(gap, top, right - 2 * gap, height)
+    }
+}
+
+internal fun Rect.endingAt(bottom: Double?) =
+    if (bottom == null || bottom >= maxY) this else copy(height = (bottom - minY).coerceAtLeast(0.0))
+
+/** The whole frame fits above the keyboard in portrait while the Mac resizes to the full room. */
+internal class PicturePlacement(layout: StreamLayout, clearBottom: Double?, fitMacWindow: Boolean) {
+    private val pane = layout.panel
+    // Like iPad in landscape, the keyboard and shortcuts can sit over the bottom of the picture.
+    private val ceiling = clearBottom.takeUnless { layout is StreamLayout.Landscape }
+    val picture = pane.endingAt(ceiling)
+    val viewport = ((layout as? StreamLayout.Phone)?.viewport ?: pane).endingAt(ceiling.takeIf { fitMacWindow })
+
+    fun frame(video: Size, pixels: PxBox): FrameMapping.Rect {
+        val topAligned = picture.height < pane.height
+        val shape = when {
+            video.width > 0 && video.height > 0 -> video
+            topAligned -> pane.size
+            else -> Size(16.0, 10.0)
+        }
+        val fit = FrameMapping.fit(shape.width, shape.height, pixels.width.toDouble(), pixels.height.toDouble())
+        return if (topAligned) fit.copy(y = 0.0) else fit
+    }
 }
 
 object Targets {

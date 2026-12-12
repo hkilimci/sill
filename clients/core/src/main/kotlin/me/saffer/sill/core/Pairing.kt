@@ -30,14 +30,30 @@ data class SavedMac(
     val revoked: Boolean = false,
     /** The Mac answered with another key than the pin: set up again, pair again. */
     val newKey: Boolean = false,
+    /** The network adapter address entered on this device for Wake-on-LAN. */
+    val wakeAddress: String? = null,
+    /** Last adapter reported by the paired host on a local connection. */
+    val learnedWakeAddress: String? = null,
+    /** IPv4 subnet of the local Wi-Fi/Ethernet link observed on a paired wake-capable connection. */
+    val learnedWakeSubnet: String? = null,
+    /** Subnet chosen during a manual Wake-on-LAN setup before a host advertises one. */
+    val manualWakeSubnet: String? = null,
 ) {
+    val effectiveWakeAddress: String? get() = wakeAddress ?: learnedWakeAddress
+    val effectiveWakeSubnet: String? get() = when (wakeAddress) {
+        null -> learnedWakeSubnet
+        learnedWakeAddress -> manualWakeSubnet ?: learnedWakeSubnet
+        else -> manualWakeSubnet
+    }
+
     val fingerprintBytes: ByteArray get() = Base64Url.decode(fingerprint)!!
     val recognitionKeyBytes: ByteArray get() = Base64Url.decode(recognitionKey)!!
 
     fun toJson(): Map<String, Any?> = linkedMapOf("macID" to macID, "fingerprint" to fingerprint, "name" to name, "recognitionKey" to recognitionKey,
         "remotePort" to remotePort, "addresses" to addresses.map { it.toJson() }, "typedAddresses" to typedAddresses, "infoIssuedAt" to infoIssuedAt,
         "bonjourName" to bonjourName, "pairedAt" to pairedAt, "method" to method, "lastConnectedAt" to lastConnectedAt,
-        "lastWorked" to lastWorked, "revoked" to revoked.takeIf { it }, "newKey" to newKey.takeIf { it })
+        "lastWorked" to lastWorked, "revoked" to revoked.takeIf { it }, "newKey" to newKey.takeIf { it }, "wakeAddress" to wakeAddress,
+        "learnedWakeAddress" to learnedWakeAddress, "learnedWakeSubnet" to learnedWakeSubnet, "manualWakeSubnet" to manualWakeSubnet)
 
     companion object {
         const val DEFAULT_REMOTE_PORT = 7455
@@ -45,7 +61,8 @@ data class SavedMac(
         fun fromJson(o: JsonObj) = SavedMac(o.reqString("macID"), o.reqString("fingerprint"), o.reqString("name"), o.reqString("recognitionKey"),
             o.optInt("remotePort") ?: DEFAULT_REMOTE_PORT, o.optObjects("addresses", MacAddress::fromJson) ?: emptyList(),
             o.optList("typedAddresses")?.map { it as String } ?: emptyList(), o.optDouble("infoIssuedAt") ?: 0.0, o.optString("bonjourName"),
-            o.reqDouble("pairedAt"), o.reqString("method"), o.optDouble("lastConnectedAt"), o.optString("lastWorked"), o.optBool("revoked") ?: false, o.optBool("newKey") ?: false)
+            o.reqDouble("pairedAt"), o.reqString("method"), o.optDouble("lastConnectedAt"), o.optString("lastWorked"), o.optBool("revoked") ?: false, o.optBool("newKey") ?: false, o.optString("wakeAddress"), o.optString("learnedWakeAddress"),
+            o.optString("learnedWakeSubnet"), o.optString("manualWakeSubnet"))
     }
 }
 

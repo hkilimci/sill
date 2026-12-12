@@ -27,7 +27,7 @@ enum class ScreenLayout {
 }
 
 /** The bar's buttons, in the landscape bar's order (TopBar), which every arrangement keeps. */
-enum class BarItem { Apps, Strip, Menus, TextSize, Keyboard, Desktop, Settings }
+enum class BarItem { Apps, Shortcuts, Strip, Menus, TextSize, Keyboard, Desktop, Settings }
 
 /**
  * Everything a stream screen places, for one of the iOS app's four arrangements: the landscape bar
@@ -81,10 +81,11 @@ sealed class StreamLayout {
          *  it shows, so the bar never moves when the Mac's menus come and go. */
         val book = DuoPosture.bookBar(size.width, fold, metrics.padding, metrics.gap, metrics.buttonWidth,
             BarMetrics.compact.buttonWidth, 5, metrics.settingsWidth).takeIf { it.stripWidth != null }
-        private val buttonWidth = book?.buttonWidth ?: metrics.buttonWidth
+        private val buttonWidth = book?.buttonWidth ?: min(metrics.buttonWidth,
+            max(48.0, (size.width - 2 * metrics.padding - 5 * metrics.gap) / 6))
         private val gap = book?.gap ?: metrics.gap
         /** Whether the bar holds the Menus button and still a whole thumbnail (MacMenuButton.fits). */
-        val menusFit = fits(size.width - 2 * metrics.padding, 6, buttonWidth, gap, metrics.thumbWidth)
+        val menusFit = fits(size.width - 2 * metrics.padding, 7, buttonWidth, gap, metrics.thumbWidth)
         val menusShown = menus && menusFit
         override val items: Map<BarItem, Rect>
         override val panel: Rect
@@ -119,9 +120,11 @@ sealed class StreamLayout {
             m[BarItem.Apps] = Rect(metrics.padding, y, bw, bh)
             var x = size.width - metrics.padding
             for (item in right.reversed()) { x -= bw; m[item] = Rect(x, y, bw, bh); x -= gap }
-            val stripX = metrics.padding + bw + gap
+            m[BarItem.Shortcuts] = Rect(metrics.padding + bw + gap, y, bw, bh)
+            val stripX = metrics.padding + 2 * (bw + gap)
             val stripH = metrics.thumbHeight + 2 * metrics.thumbPad
-            m[BarItem.Strip] = Rect(stripX, (metrics.height - stripH) / 2, book?.stripWidth ?: max(0.0, x - stripX), stripH)
+            val stripWidth = book?.stripWidth?.minus(bw + gap) ?: (x - stripX)
+            m[BarItem.Strip] = Rect(stripX, (metrics.height - stripH) / 2, max(0.0, stripWidth), stripH)
             items = BarItem.entries.mapNotNull { k -> m[k]?.let { k to it } }.toMap()
 
             val content = Rect(0.0, metrics.height, size.width, max(0.0, size.height - metrics.height))
@@ -153,9 +156,13 @@ sealed class StreamLayout {
      * on the trailing one. The picture spans the fold, as the book pose's does.
      */
     class Halves(override val size: Size, val metrics: PortraitMetrics, menus: Boolean, spotlight: Boolean,
-                 val fold: FoldInfo = FoldInfo.Inferred, aspect: Double = DuoPosture.defaultAspect) : StreamLayout() {
+                 val fold: FoldInfo = FoldInfo.Inferred, aspect: Double = DuoPosture.defaultAspect,
+                 trackpadVisible: Boolean = true) : StreamLayout() {
         override val arrangement = if (metrics == PortraitMetrics.compact) ScreenLayout.OuterPortrait else ScreenLayout.InnerPortrait
-        val split = DuoPosture.portraitSplit(size, fold, aspect, metrics.controlsHeight)
+        private val largePane = !trackpadVisible && fold.horizontalBand == null
+        val split = DuoPosture.portraitSplit(size, fold, aspect, metrics.controlsHeight).let {
+            if (largePane) max(0.0, size.height - metrics.controlsHeight).let { y -> DuoPosture.PortraitSplit(y, y) } else it
+        }
         /** The picture's pane's height, from the top (the middle without a fold). */
         val half = split.picture
         /** The fold down this upright screen, when the halves keep to its pages. */
@@ -215,6 +222,7 @@ sealed class StreamLayout {
 
             val keysTop = barY + metrics.barHeight + metrics.rowGap
             val padTop: Double
+            val pad: Rect
             if (pages != null) {
                 // The key row's two lines side by side, one on each page; the trackpad on the trailing page.
                 val leadW = max(0.0, pages.minX - metrics.keyGap - left)
@@ -225,7 +233,7 @@ sealed class StreamLayout {
                     PhonePortraitLayout.split(r, row.size, metrics.keyGap)
                 }
                 padTop = keysTop + metrics.capHeight + metrics.rowGap
-                trackpad = Rect(trailX, padTop, trailW, max(0.0, size.height - metrics.padBottom - padTop))
+                pad = Rect(trailX, padTop, trailW, max(0.0, size.height - metrics.padBottom - padTop))
             } else {
                 var y = keysTop
                 caps = keys.map { row ->
@@ -234,13 +242,15 @@ sealed class StreamLayout {
                     r
                 }
                 padTop = keysTop + metrics.keyBlockHeight + metrics.rowGap
-                trackpad = Rect(left, padTop, rowW, max(0.0, size.height - metrics.padBottom - padTop))
+                pad = Rect(left, padTop, rowW, max(0.0, size.height - metrics.padBottom - padTop))
             }
 
-            val top = split.controls + metrics.padTop + metrics.barHeight + 8
-            drawer = Rect(22.0, top, onLeadingPage(min(Ui.drawerWidth, size.width - 44), 22.0, fold), max(0.0, size.height - metrics.padBottom - top))
+            trackpad = if (trackpadVisible) pad else pad.copy(height = 0.0)
+            val top = if (largePane) Ui.drawerTop else split.controls + metrics.padTop + metrics.barHeight + 8
+            val bottom = if (largePane) split.controls else size.height - metrics.padBottom
+            drawer = Rect(22.0, top, onLeadingPage(min(Ui.drawerWidth, size.width - 44), 22.0, fold), max(0.0, bottom - top))
             val sw = min(book?.panelWidth ?: 360.0, rowW)
-            settings = Rect(size.width - metrics.padSide - sw, top, sw, max(0.0, size.height - metrics.padBottom - top))
+            settings = Rect(size.width - metrics.padSide - sw, top, sw, max(0.0, bottom - top))
             settingsAnchorX = if (size.width > 0) 1 - metrics.padSide / size.width else 1.0
             settingsAnchorY = if (size.height > 0) top / size.height else 0.0
         }
@@ -316,28 +326,29 @@ sealed class StreamLayout {
          * upright screen narrower than 600 draws the phone's arrangement (a phone: yes; a tablet's
          * narrow window: the compact halves), `keyboard` Larger Picture's keyboard height (nil for
          * the standard arrangement), `menus` whether the Mac sent menus, `spotlight` whether the
-         * Desktop streams (the key row's Spotlight cap), `video` the picture's pixel size.
+         * Desktop streams (the key row's Spotlight cap), `video` the picture's pixel size, `fitMacWindow` whether the phone's viewport sizes a Mac window.
          */
         fun of(size: Size, phone: Boolean, menus: Boolean = false, spotlight: Boolean = false,
                keyboard: Double? = null, video: Size = Size.zero, fold: FoldInfo = FoldInfo.Inferred,
-               aspect: Double = DuoPosture.defaultAspect): StreamLayout {
+               aspect: Double = DuoPosture.defaultAspect, trackpadVisible: Boolean = true,
+               fitMacWindow: Boolean = false): StreamLayout {
             val layout = ScreenLayout.of(size)
             val halves = if (size.width < ScreenLayout.outerMaxWidth) PortraitMetrics.compact else PortraitMetrics.regular
             // A fold across the screen (the laptop pose; on Android also a foldable in tabletop sideways
             // and a flip phone half-open): the halves, split at it, wherever the controls fit under it.
             val across = fold.horizontalBand
             if (across != null && size.height - DuoPosture.portraitSplit(size, fold, aspect, halves.controlsHeight).controls >=
-                halves.controlsHeight + minimumTrackpadUnderFold) return Halves(size, halves, menus, spotlight, fold, aspect)
+                halves.controlsHeight + minimumTrackpadUnderFold) return Halves(size, halves, menus, spotlight, fold, aspect, trackpadVisible)
             val flat = if (across != null) FoldInfo.none else fold
             // A fold down an upright screen (Android's book pose held upright): the halves on their pages.
-            if (flat.verticalBand != null && layout.isPortrait) return Halves(size, halves, menus, spotlight, flat, aspect)
+            if (flat.verticalBand != null && layout.isPortrait) return Halves(size, halves, menus, spotlight, flat, aspect, trackpadVisible)
             return when (layout) {
                 ScreenLayout.InnerLandscape -> Landscape(size, BarMetrics.regular, menus, flat)
                 ScreenLayout.OuterLandscape -> Landscape(size, BarMetrics.compact, menus, flat)
-                ScreenLayout.InnerPortrait -> Halves(size, PortraitMetrics.regular, menus, spotlight, flat, aspect)
+                ScreenLayout.InnerPortrait -> Halves(size, PortraitMetrics.regular, menus, spotlight, flat, aspect, trackpadVisible)
                 ScreenLayout.OuterPortrait ->
-                    if (phone) Phone(PhonePortraitLayout(size, keyboard), menus, video)
-                    else Halves(size, PortraitMetrics.compact, menus, spotlight, flat, aspect)
+                    if (phone) Phone(PhonePortraitLayout(size, keyboard, trackpadVisible, fitMacWindow), menus, video)
+                    else Halves(size, PortraitMetrics.compact, menus, spotlight, flat, aspect, trackpadVisible)
             }
         }
     }
@@ -365,7 +376,8 @@ data class ConnectLayout(val size: Size, val fold: FoldInfo = FoldInfo.Inferred)
 
 /** The Aa control (TextScaleControl in StreamScreen.swift): five detents, the ruler's arithmetic. */
 object TextScale {
-    val steps = listOf(0.5, 0.75, 1.0, 1.25, 1.5)
+    const val defaultScale = 1.0
+    val steps = listOf(0.5, 0.75, defaultScale, 1.25, 1.5)
 
     fun sliderWidth(pointsPerStep: Double) = pointsPerStep * (steps.size - 1) + Ui.rulerInset * 2
 

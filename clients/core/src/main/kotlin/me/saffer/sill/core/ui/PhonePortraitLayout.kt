@@ -7,13 +7,15 @@ import kotlin.math.min
 /**
  * Where everything goes on a phone held upright: iOSClient/PhonePortraitLayout.swift, line for line
  * (its doc comment has the reasons for every number), so an Android phone upright draws the iPhone's
- * arrangement: the picture in a fixed 16:10 pane at the top, row 1 (Apps, Aa, Keyboard, Desktop,
+ * arrangement: the picture at the top, row 1 (Apps, Aa, Keyboard, Desktop,
  * Settings), row 2 (the thumbnails), row 3 (esc, tab, ctrl, opt, cmd, shift) and the trackpad in the
- * rest. Every rectangle is a function of the stream screen's size (and Larger Picture's keyboard)
- * alone. clients/design/generate.sh compiles the Swift and writes layout-vectors.json; the core's
+ * rest. The standard picture is 16:10. Android gives a fitted Mac window the remaining height
+ * above the controls and the minimum trackpad, so taller windows have room to use the panel's width.
+ * clients/design/generate.sh compiles the Swift and writes layout-vectors.json; the core's
  * tests hold this port to it at every size.
  */
-class PhonePortraitLayout(val size: Size, val keyboard: Double? = null) {
+class PhonePortraitLayout(val size: Size, val keyboard: Double? = null, val trackpadVisible: Boolean = true,
+                          fitMacWindow: Boolean = false) {
     enum class Button { Apps, TextSize, Keyboard, Desktop, Settings }
     enum class Streaming { Nothing, Desktop, Window }
 
@@ -45,8 +47,12 @@ class PhonePortraitLayout(val size: Size, val keyboard: Double? = null) {
         val height = size.height
 
         val pictureWidth = max(0.0, width - 2 * margin)
-        val natural = floor(pictureWidth / aspect)
-        val pictureHeight = min(natural, max(0.0, height - fixedHeight - minTrackpad))
+        val roomWithTrackpad = max(0.0, height - fixedHeight - minTrackpad)
+        val pictureHeight = when {
+            !trackpadVisible -> max(0.0, height - fixedHeight)
+            fitMacWindow -> roomWithTrackpad
+            else -> min(floor(pictureWidth / aspect), roomWithTrackpad)
+        }
         val footprint = keyboard?.let { max(it, minTrackpad + bottom) }
         val largerHeight = footprint?.let { max(0.0, floor(height - it - largerFixedHeight)) }
         picture = Rect(margin, margin, pictureWidth, largerHeight ?: pictureHeight)
@@ -75,7 +81,7 @@ class PhonePortraitLayout(val size: Size, val keyboard: Double? = null) {
 
         var padTop = keys.maxY + rowGap
         if (footprint != null) padTop = max(keys.maxY + keyboardClearance, height - footprint)
-        trackpad = Rect(side, padTop, rowWidth, max(0.0, height - bottom - padTop))
+        trackpad = Rect(side, padTop, rowWidth, if (trackpadVisible) max(0.0, height - bottom - padTop) else 0.0)
         trackpadSpan = trackpad.width / aspect
 
         ruler(buttons[Button.TextSize.ordinal], row1).let { ruler = it.first; rulerStep = it.second }
@@ -83,9 +89,9 @@ class PhonePortraitLayout(val size: Size, val keyboard: Double? = null) {
 
         val panelTop = row1.maxY + panelGap
         val panelHeight = max(0.0, height - bottom - panelTop)
-        drawer = if (footprint == null) Rect(side, panelTop, rowWidth, panelHeight)
-        else Rect(side, margin, rowWidth, max(0.0, row1.minY - panelGap - margin))
-        settings = Rect(side, panelTop, rowWidth, panelHeight)
+        val aboveBar = Rect(side, margin, rowWidth, max(0.0, row1.minY - panelGap - margin))
+        drawer = if (footprint == null && trackpadVisible) Rect(side, panelTop, rowWidth, panelHeight) else aboveBar
+        settings = if (trackpadVisible) Rect(side, panelTop, rowWidth, panelHeight) else aboveBar
         settingsAnchorX = if (width > 0) settings.maxX / width else 1.0
         settingsAnchorY = if (height > 0) settings.minY / height else 0.0
 

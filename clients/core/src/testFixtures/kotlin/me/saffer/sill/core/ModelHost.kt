@@ -31,6 +31,7 @@ class ModelHost(
     val recognitionKey = ByteArray(32).also(SecureRandom()::nextBytes)
     val launchID = java.util.UUID.randomUUID().toString()
     @Volatile var requirePairing = true
+    @Volatile var wakeOnLANAddress: String? = null
     val paired: MutableSet<String> = Collections.synchronizedSet(HashSet())       // base64url fingerprints
     private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     val port get() = server.localPort
@@ -183,7 +184,7 @@ class ModelHost(
             }
         }
 
-        fun list() = WindowList(macName, windows, active, launchID, "0.6.0", SillProtocol.CURRENT, gestures = 1, clipboard = 1)
+        fun list() = WindowList(macName, windows, active, launchID, "0.6.0", SillProtocol.CURRENT, gestures = 1, clipboard = 1, wakeOnLANAddress = wakeOnLANAddress)
 
         fun run() {
             val reader = MessageReader(s.inputStream, cap = { StreamMessage.MAX_CLIENT_PAYLOAD.toLong() })
