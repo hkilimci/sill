@@ -64,6 +64,8 @@ struct SavedMac: Codable, Hashable, Identifiable {
     /// it back into `addresses`. Never trusted for being remembered: the dial is pinned to this record's
     /// key, and goes with the record (Forget, a pairing with another key in its place). Optional.
     var rememberedAddresses: [RememberedAddress]?
+    /// Local Wake-on-LAN settings, optional for records made by older builds.
+    var wakeOnLAN: SavedWakeOnLAN?
 
     var id: String { macID }
     var fingerprintData: Data? { Base64URL.decode(fingerprint).flatMap { $0.count == 32 ? $0 : nil } }
@@ -71,6 +73,39 @@ struct SavedMac: Codable, Hashable, Identifiable {
     /// The Mac's addresses and the typed ones: the first group a dial tries (the remembered ones,
     /// SavedMacs.remembered, come after it).
     var allAddresses: [MacAddress] { addresses + (typedAddresses ?? []) }
+}
+
+struct SavedWakeOnLAN: Codable, Hashable {
+    struct Target: Equatable, Sendable {
+        let hardware: String
+        let host: String
+    }
+
+    var learnedMAC: String?
+    var learnedHost: String?
+    var learnedPort: UInt16?
+    var manualMAC: String?
+    var manualHost: String?
+
+    var hardwareAddress: String? { manualMAC ?? learnedMAC }
+    var hasManualOverride: Bool { manualMAC != nil || manualHost != nil }
+    var target: Target? {
+        let pair = hasManualOverride ? (manualMAC, manualHost) : (learnedMAC, learnedHost)
+        guard let hardware = pair.0, let host = pair.1 else { return nil }
+        return Target(hardware: hardware, host: host)
+    }
+
+    mutating func learn(_ hardware: String, host: String?, port: UInt16? = nil) {
+        if learnedMAC != hardware {
+            learnedHost = nil
+            learnedPort = nil
+        }
+        learnedMAC = hardware
+        if let host {
+            learnedHost = host
+            learnedPort = port
+        }
+    }
 }
 
 /// A VPN address the Mac listed once and no longer lists (SavedMac.rememberedAddresses), with when it
@@ -153,6 +188,7 @@ enum SavedMacs {
         var mac = mac
         if list.contains(where: { $0.macID == mac.macID && $0.homeTLS == true }) { mac.homeTLS = true }
         if let old = list.first(where: { $0.macID == mac.macID }) {
+            mac.wakeOnLAN = mac.wakeOnLAN ?? old.wakeOnLAN
             let at = mac.pairedAt.timeIntervalSince1970
             let kept = remembering(outgoing: old.addresses, outgoingAt: listedAt(old),
                                    kept: (old.rememberedAddresses ?? []) + (mac.rememberedAddresses ?? []),
