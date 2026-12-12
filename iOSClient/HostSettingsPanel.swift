@@ -124,6 +124,7 @@ struct HostSettingsPanel: View {
     @AppStorage(StreamClient.clipboardKey) private var clipboardOn = true
     /// This device's Touch Mode on the picture (`TouchMode`, issue #178): Direct Touch unless Trackpad is chosen,
     /// read by the stream screens at once, never sent.
+    @AppStorage(StreamClient.keepScreenOnKey) private var keepScreenOn = true
     @AppStorage(TouchMode.defaultsKey) private var touchModeRaw = TouchMode.direct.rawValue
     /// Hold, Then Drag and Follow the Pointer act in Direct Touch alone: dimmed in Trackpad mode (TouchMode).
     private var directTouchRowsAct: Bool { TouchMode.directTouchRowsAct(TouchMode.stored(touchModeRaw)) }
@@ -1370,7 +1371,20 @@ struct HostSettingsPanel: View {
         // The Apple Pencil's switches (an iPad's, #175): after the touch rows, before the Keys group, so they read as
         // the picture's touch and not as keys.
         pencil
+        Rows {
+            Toggle(isOn: $keepScreenOn) {
+                Text("Keep Screen On").foregroundStyle(Palette.text)
+            }
+            .rowFrame()
+        }
+        Footnote(text: Self.keepScreenOnFooter(mac: mac, device: device, on: keepScreenOn))
         keys
+    }
+
+    /// Under Keep Screen On: what it does while connected, on or off (StreamScreen's `ScreenAwake`).
+    static func keepScreenOnFooter(mac: String, device: String, on: Bool) -> String {
+        on ? "While connected to \(mac), this \(device) doesn’t dim or lock by itself, so a stream you only watch stays in view."
+           : "This \(device) dims and locks by itself while connected, as it does elsewhere."
     }
 
     /// Keys, this device's key row: on an iPhone, Arrow Keys (#287, PhoneKeyRow), off unless turned on, with
