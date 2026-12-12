@@ -1,5 +1,37 @@
 # Sill
 
+This fork adds controls for using a Mac from an iPad or Android device. It is
+based on [Saffsanity/sill](https://github.com/Saffsanity/sill); the original
+project's overview, requirements and build instructions follow below.
+
+## What's different in this fork
+
+The Mac and iPad changes on the local `fork/daily` branch build on upstream main at commit
+[`7327a7a7`](https://github.com/Saffsanity/sill/commit/7327a7a73273056f3a2884b965ffdc19d922689e)
+(0.7.1 development). The Android client is maintained separately on
+[`codex/android-ipad-features`](https://github.com/hkilimci/sill/tree/codex/android-ipad-features),
+based on the Android client proposed in [upstream PR #167](https://github.com/Saffsanity/sill/pull/167).
+
+| Feature | Mac / iPad fork | Android fork |
+| --- | --- | --- |
+| Shortcuts | A scrollable key row with Copy, Paste and Select All, a landscape Shortcuts panel, and a row above the software keyboard. | The fork's shortcut bar and keyboard controls. |
+| Portrait trackpad | Turn the portrait trackpad on or off in settings or from the shortcuts. | Turn the portrait trackpad on or off from the shortcuts. |
+| Mac menu bar | Open **Apps → Menu Bar** to list the Mac's status items and use their menus. Items that require a popover can be opened on the Mac desktop. | The same Menu Bar controls, with the fork's Mac host. |
+| Wake-on-LAN | Wake a paired Mac on the local network. The fork can learn its adapter address during a paired connection, or you can enter the adapter's MAC and local IP together. The iPad reports the Mac reachable after a pinned connection succeeds. | Wake a paired Mac on the matching local Wi-Fi or Ethernet network, with automatic or manual address configuration. |
+
+Menu Bar and automatic Wake-on-LAN address discovery require the fork's Mac
+host. Menu Bar messages use fork-specific protocol kinds `0xF0` and `0xF1`,
+so use Mac and device builds that both support those kinds. Wake-on-LAN depends
+on the Mac and network configuration; a complete physical sleep-to-wake cycle
+has not yet been verified for these builds.
+
+For Android, check out `codex/android-ipad-features` and build from its
+`clients` directory with `./gradlew :android:assembleRelease`. The resulting
+release APK must be signed before installation. That branch targets Android 10
+(API 29) and later. Its version is independent of the Mac/iPad fork's version.
+
+## Upstream Sill
+
 Any window from your Mac, on your iPhone and iPad.
 
 Sill shows a window from your Mac, or the whole desktop, on your iPhone or
