@@ -56,7 +56,8 @@ class SillVersion(components: List<Int>) : Comparable<SillVersion> {
  * Text a device or a Mac supplies about itself, as one line (SafeText.swift): whitespace of every
  * kind becomes one space, control, format, surrogate, private-use and unassigned characters are
  * removed, runs of spaces collapse, the ends are trimmed, and at most `limit` characters (grapheme
- * clusters) are kept. Both ends clean names the same way.
+ * clusters) are kept. An emoji made of joined parts stays whole ([EmojiJoins]: the one place a
+ * format character is kept). Both ends clean names the same way.
  */
 object SafeText {
     const val LABEL_LIMIT = 64
@@ -80,10 +81,10 @@ object SafeText {
     fun label(text: String, limit: Int = LABEL_LIMIT): String {
         val sb = StringBuilder()
         var pendingSpace = false
-        var i = 0
-        while (i < text.length) {
-            val cp = text.codePointAt(i)
-            i += Character.charCount(cp)
+        val all = text.codePoints().toArray()
+        val joins = EmojiJoins()
+        for ((i, cp) in all.withIndex()) {
+            if (joins.keeps(all, i) && !pendingSpace && sb.isNotEmpty()) { sb.appendCodePoint(cp); continue }
             when (scalarClass(cp)) {
                 1 -> { pendingSpace = sb.isNotEmpty(); continue }
                 2 -> continue
@@ -97,6 +98,91 @@ object SafeText {
         }
         return out
     }
+
+    /**
+     * The invisible characters an emoji of several parts is made with, and only there (SafeText.swift's
+     * `EmojiJoins`): the zero-width joiner between two emoji, at most [MOST] in one emoji, and the tags after a
+     * black flag that make it England's, Scotland's or Wales's. Anywhere else both are removed.
+     */
+    private class EmojiJoins {
+        private var inRow = 0
+        private var tagsUntil = 0
+
+        /** Whether the scalar at [i] of [all] is one of them. Asked once for each, in order. */
+        fun keeps(all: IntArray, i: Int): Boolean {
+            if (i < tagsUntil) return true
+            val s = all[i]
+            if (s == FLAG) {
+                val tags = FLAGS.firstOrNull { t -> i + t.size < all.size && t.indices.all { all[i + 1 + it] == t[it] } }
+                if (tags != null) {
+                    // The flag itself is an ordinary character: the tags after it are kept.
+                    tagsUntil = i + 1 + tags.size
+                    return false
+                }
+            }
+            if (s != JOINER) {
+                if (!part(s) && !modifies(s)) inRow = 0
+                else if (part(s) && i > 0 && all[i - 1] != JOINER) inRow = 0   // the next emoji begins
+                return false
+            }
+            var before = i - 1
+            while (before >= 0 && modifies(all[before])) before--
+            if (before < 0 || !part(all[before]) || i + 1 >= all.size || !part(all[i + 1]) || inRow >= MOST) return false
+            inRow++
+            return true
+        }
+
+        /** What an emoji may carry before a joiner: a skin tone, or the mark that asks for its picture (U+FE0F). */
+        private fun modifies(cp: Int) = cp in 0x1F3FB..0x1F3FF || cp == 0xFE0F
+
+        /** An emoji by itself, not a skin tone: Unicode's Emoji property from U+203C on, which no Java before 21 answers. */
+        private fun part(cp: Int): Boolean {
+            var low = 0
+            var high = EMOJI.size / 2 - 1
+            while (low <= high) {
+                val mid = (low + high) ushr 1
+                if (cp < EMOJI[2 * mid]) high = mid - 1 else if (cp > EMOJI[2 * mid + 1]) low = mid + 1 else return true
+            }
+            return false
+        }
+
+        private companion object {
+            const val MOST = 3
+            const val FLAG = 0x1F3F4
+            const val JOINER = 0x200D
+            /** The three flags' tags, each letter in the tag block, and the tag that ends them. */
+            val FLAGS = listOf("gbeng", "gbsct", "gbwls").map { f -> IntArray(f.length + 1) { if (it < f.length) 0xE0000 + f[it].code else 0xE007F } }
+        }
+    }
+
+    /** First and last of each run of emoji from U+203C on, skin tones left out, from Swift's `isEmoji`. */
+    private val EMOJI = intArrayOf(
+            0x203C, 0x203C, 0x2049, 0x2049, 0x2122, 0x2122, 0x2139, 0x2139, 0x2194, 0x2199, 0x21A9, 0x21AA,
+            0x231A, 0x231B, 0x2328, 0x2328, 0x23CF, 0x23CF, 0x23E9, 0x23F3, 0x23F8, 0x23FA, 0x24C2, 0x24C2,
+            0x25AA, 0x25AB, 0x25B6, 0x25B6, 0x25C0, 0x25C0, 0x25FB, 0x25FE, 0x2600, 0x2604, 0x260E, 0x260E,
+            0x2611, 0x2611, 0x2614, 0x2615, 0x2618, 0x2618, 0x261D, 0x261D, 0x2620, 0x2620, 0x2622, 0x2623,
+            0x2626, 0x2626, 0x262A, 0x262A, 0x262E, 0x262F, 0x2638, 0x263A, 0x2640, 0x2640, 0x2642, 0x2642,
+            0x2648, 0x2653, 0x265F, 0x2660, 0x2663, 0x2663, 0x2665, 0x2666, 0x2668, 0x2668, 0x267B, 0x267B,
+            0x267E, 0x267F, 0x2692, 0x2697, 0x2699, 0x2699, 0x269B, 0x269C, 0x26A0, 0x26A1, 0x26A7, 0x26A7,
+            0x26AA, 0x26AB, 0x26B0, 0x26B1, 0x26BD, 0x26BE, 0x26C4, 0x26C5, 0x26C8, 0x26C8, 0x26CE, 0x26CF,
+            0x26D1, 0x26D1, 0x26D3, 0x26D4, 0x26E9, 0x26EA, 0x26F0, 0x26F5, 0x26F7, 0x26FA, 0x26FD, 0x26FD,
+            0x2702, 0x2702, 0x2705, 0x2705, 0x2708, 0x270D, 0x270F, 0x270F, 0x2712, 0x2712, 0x2714, 0x2714,
+            0x2716, 0x2716, 0x271D, 0x271D, 0x2721, 0x2721, 0x2728, 0x2728, 0x2733, 0x2734, 0x2744, 0x2744,
+            0x2747, 0x2747, 0x274C, 0x274C, 0x274E, 0x274E, 0x2753, 0x2755, 0x2757, 0x2757, 0x2763, 0x2764,
+            0x2795, 0x2797, 0x27A1, 0x27A1, 0x27B0, 0x27B0, 0x27BF, 0x27BF, 0x2934, 0x2935, 0x2B05, 0x2B07,
+            0x2B1B, 0x2B1C, 0x2B50, 0x2B50, 0x2B55, 0x2B55, 0x3030, 0x3030, 0x303D, 0x303D, 0x3297, 0x3297,
+            0x3299, 0x3299, 0x1F004, 0x1F004, 0x1F0CF, 0x1F0CF, 0x1F170, 0x1F171, 0x1F17E, 0x1F17F, 0x1F18E, 0x1F18E,
+            0x1F191, 0x1F19A, 0x1F1E6, 0x1F1FF, 0x1F201, 0x1F202, 0x1F21A, 0x1F21A, 0x1F22F, 0x1F22F, 0x1F232, 0x1F23A,
+            0x1F250, 0x1F251, 0x1F300, 0x1F321, 0x1F324, 0x1F393, 0x1F396, 0x1F397, 0x1F399, 0x1F39B, 0x1F39E, 0x1F3F0,
+            0x1F3F3, 0x1F3F5, 0x1F3F7, 0x1F3FA, 0x1F400, 0x1F4FD, 0x1F4FF, 0x1F53D, 0x1F549, 0x1F54E, 0x1F550, 0x1F567,
+            0x1F56F, 0x1F570, 0x1F573, 0x1F57A, 0x1F587, 0x1F587, 0x1F58A, 0x1F58D, 0x1F590, 0x1F590, 0x1F595, 0x1F596,
+            0x1F5A4, 0x1F5A5, 0x1F5A8, 0x1F5A8, 0x1F5B1, 0x1F5B2, 0x1F5BC, 0x1F5BC, 0x1F5C2, 0x1F5C4, 0x1F5D1, 0x1F5D3,
+            0x1F5DC, 0x1F5DE, 0x1F5E1, 0x1F5E1, 0x1F5E3, 0x1F5E3, 0x1F5E8, 0x1F5E8, 0x1F5EF, 0x1F5EF, 0x1F5F3, 0x1F5F3,
+            0x1F5FA, 0x1F64F, 0x1F680, 0x1F6C5, 0x1F6CB, 0x1F6D2, 0x1F6D5, 0x1F6D8, 0x1F6DC, 0x1F6E5, 0x1F6E9, 0x1F6E9,
+            0x1F6EB, 0x1F6EC, 0x1F6F0, 0x1F6F0, 0x1F6F3, 0x1F6FC, 0x1F7E0, 0x1F7EB, 0x1F7F0, 0x1F7F0, 0x1F90C, 0x1F93A,
+            0x1F93C, 0x1F945, 0x1F947, 0x1F9FF, 0x1FA70, 0x1FA7C, 0x1FA80, 0x1FA8A, 0x1FA8E, 0x1FAC6, 0x1FAC8, 0x1FAC8,
+            0x1FACD, 0x1FADC, 0x1FADF, 0x1FAEA, 0x1FAEF, 0x1FAF8,
+    )
 
     /** Grapheme clusters, as Swift's `String.count`. */
     fun characterCount(s: String): Int {

@@ -159,9 +159,15 @@ struct DisplayWake {
                 return input == nil ? nil : .input
             case .windowCommand: return .windowButton
             case .pressMenuItem: return .menuItem
+            // The Mac's menu bar items (kind 52, MenuBarExtras): opened, read and pressed by a person's tap alone.
+            case .menuBarExtraRequest: return .menuItem
             case .gesture: return .gesture
             case .nextDisplay: return .nextDisplay
-            default: return nil                          // a pick (6), the viewport (9), settings (17), …
+            // Unlock with Face ID (kind 51, UnlockTyping): a person tapped Unlock on the device, and the Mac
+            // types at its lock screen, which a key press would wake.
+            case .unlockTyping: return .input
+            default: return nil                          // a pick (6), the viewport (9), settings (17), a device's
+                                                         // microphone (48: its sound comes by itself), …
             }
         }
     }

@@ -142,14 +142,14 @@ class SessionTest {
             remote.send(StreamMessage.json(Kind.WINDOW_LIST, list.toJson()))
             assertTrue(recorder.menuBarSupported.await(5, TimeUnit.SECONDS))
             assertTrue(session.requestMenuBar(request))
-            val frame = assertNotNull(remote.await(0xF0))
+            val frame = assertNotNull(remote.await(52))
             val body = JsonObj.parse(frame.payload)
             assertEquals(token, UUID.fromString(body.reqString("token")))
             assertEquals(item, UUID.fromString(body.reqObj("action").reqObj("menu").reqString("_0")))
             val swiftJSON = """{"token":"AAAAAAAA-BBBB-4444-8888-DDDDDDDDDDDD","content":{
                 "menu":{"_0":[{"id":"11111111-2222-3333-4444-555555555555","title":"About",
                 "enabled":true,"submenu":false,"mark":"✓"}]}}}"""
-            remote.send(StreamMessage(0xF1, 0.0, false, swiftJSON.encodeToByteArray()))
+            remote.send(StreamMessage(53, 0.0, false, swiftJSON.encodeToByteArray()))
             assertEquals(MenuBarReply(token, MenuBarContent.Menu(listOf(MenuBarCommand(item, "About", true, false, "✓")))),
                 recorder.menuReplies.poll(5, TimeUnit.SECONDS))
             session.close()

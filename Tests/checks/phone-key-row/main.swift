@@ -3,7 +3,8 @@
 // PhonePortraitLayout (iOSClient/PhonePortraitLayout.swift), whose row 3 the caps are laid across, with
 // swiftc (run.sh).
 //
-// Checks the phone's Arrow Keys preference and the geometry and accessibility of its square scrolling caps.
+// Checks the row's switches, Arrow Keys and Function Keys, this device's share switches in it (Mic, Camera, Flip), and the
+// geometry and accessibility of its square scrolling caps.
 import CoreGraphics
 import Foundation
 
@@ -40,6 +41,9 @@ eq(R.arrowKeysDefault, false, "K1 Arrow Keys is off unless turned on")
 eq(R.offered(phoneArrangement: true), true, "K1 offered on an iPhone (the phone's arrangement upright, the Duo's cover too)")
 eq(R.offered(phoneArrangement: false), false, "K1 never offered on an iPad, whose key rows have the arrows")
 
+eq(R.functionKeysKey, "Sill.functionKeys", "K1 Function Keys' key, this device's own")
+eq(R.functionKeysDefault, false, "K1 Function Keys is off unless turned on")
+
 // MARK: K2 the caps
 
 eq(R.named, PhonePortraitLayout.capCount, "K2 the caps that name a key are PhonePortraitLayout's six")
@@ -48,7 +52,18 @@ eq(R.arrows, 4, "K2 ← ↓ ↑ →")
 eq(R.capCount(arrowKeys: false), 6, "K2 off: the six, as the row was")
 eq(R.capCount(arrowKeys: true), 10, "K2 on: the six and the four arrows")
 eq(R.capCount(arrowKeys: R.arrowKeysDefault), PhonePortraitLayout.capCount, "K2 by default the row PhonePortraitLayout lays out")
-eq(R.firstArrow, 6, "K2 the arrows start right after shift (the seventh cap)")
+eq(R.firstArrow(), 6, "K2 the arrows start right after shift (the seventh cap)")
+eq(R.functions, 12, "K2 F1 to F12")
+eq(R.toggles(microphone: false, camera: false), [], "K2 no share switch while the Mac takes neither")
+eq(R.toggles(microphone: true, camera: false), [.microphone], "K2 Mic alone")
+eq(R.toggles(microphone: false, camera: true), [.camera, .flip], "K2 Camera, with Flip beside it")
+eq(R.toggles(microphone: true, camera: true), [.microphone, .camera, .flip], "K2 Mic, Camera, Flip")
+eq(R.capCount(toggles: 3, arrowKeys: true), 13, "K2 the share switches stand between shift and the arrows")
+eq(R.capCount(toggles: 3, arrowKeys: false), 9, "K2 and before the editing shortcuts without the arrows")
+eq(R.firstArrow(toggles: 3), 9, "K2 the arrows start after the share switches")
+eq(R.live(.flip, sharing: false), false, "K2 Flip waits for Share Camera")
+eq(R.live(.flip, sharing: true), true, "K2 Flip is live while the camera is shared")
+check("K2 Mic and Camera are always live", [R.Toggle.microphone, .camera].allSatisfy { R.live($0, sharing: false) && R.live($0, sharing: true) })
 
 // MARK: K3–K4 square caps and scrolling
 
@@ -110,13 +125,18 @@ eq(R.Copy.scrollAction(atEnd: false), "Show the arrow keys", "K6 short of the en
 eq(R.Copy.scrollAction(atEnd: true), "Show the modifier keys", "K6 at the end, it takes the row back")
 eq(R.Copy.showArrows, "Show the arrow keys", "K6 #293's words")
 eq(R.Copy.showModifiers, "Show the modifier keys", "K6 #293's words")
-eq(R.voiceOverFocus(atEnd: false), R.firstArrow, "K6 after bringing the arrows, VoiceOver is on the left arrow")
-eq(R.voiceOverFocus(atEnd: true), 0, "K6 after taking the row back, VoiceOver is on esc")
+eq(R.voiceOverFocus(atEnd: false, arrows: 6), 6, "K6 after bringing the arrows, VoiceOver is on the left arrow")
+eq(R.voiceOverFocus(atEnd: false, arrows: 9), 9, "K6 with the share switches in the row too")
+eq(R.Copy.showFunctions, "Show the function keys", "K6 and to F1, with Function Keys on")
+eq(R.voiceOverFocus(atEnd: true, arrows: 9), 0, "K6 after taking the row back, VoiceOver is on esc")
 // MARK: K7 the words
 
-eq(R.Copy.group, "Keys", "K7 the group's heading, under This iPhone")
+eq(R.Copy.group, "Keys", "K7 the group's heading")
 eq(R.Copy.title, "Arrow Keys", "K7 the switch")
 eq(R.Copy.footnote, "Adds ← ↓ ↑ → after shift in the key row. Swipe the row to reach them.", "K7 the words under it")
+
+eq(R.Toggle.allCases.map(R.Copy.word), ["Mic", "Camera", "Flip"], "K7 the share switches' short names")
+eq(R.Copy.flipWaits, "Turn on Share Camera to switch cameras.", "K7 VoiceOver's hint on Flip while it waits")
 
 // MARK: K8 random rows, and the degenerate ones
 

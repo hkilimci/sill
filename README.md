@@ -7,20 +7,22 @@ project's overview, requirements and build instructions follow below.
 ## What's different in this fork
 
 The Mac and iPad changes build on upstream main at commit
-[`7327a7a7`](https://github.com/Saffsanity/sill/commit/7327a7a73273056f3a2884b965ffdc19d922689e)
-(0.7.1 development). The Android app in this repository is based on the
+[`e20a92cb`](https://github.com/Saffsanity/sill/commit/e20a92cb119bbf2d2abfa94f3bda5bfec1f2db3a)
+(0.7.1 development, 28 December 2026). The Android app in this repository is based on the
 Android client proposed in [upstream PR #167](https://github.com/Saffsanity/sill/pull/167).
 
 | Feature | Mac / iPad fork | Android fork |
 | --- | --- | --- |
-| Shortcuts | A scrollable key row with Copy, Paste and Select All, a landscape Shortcuts panel, and a row above the software keyboard. | The fork's shortcut bar and keyboard controls. |
+| Shortcuts | A scrollable key row with Copy, Paste and Select All (and upstream's Mic, Camera and F1 to F12 keys), a landscape Shortcuts panel, and a row above the software keyboard. | The fork's shortcut bar and keyboard controls. |
 | Portrait trackpad | Turn the portrait trackpad on or off in settings or from the shortcuts. | Turn the portrait trackpad on or off from the shortcuts. |
 | Mac menu bar | Open **Apps → Menu Bar** to list the Mac's status items and use their menus. Items that require a popover can be opened on the Mac desktop. | The same Menu Bar controls, with the fork's Mac host. |
 | Wake-on-LAN | Wake a paired Mac on the local network. The fork can learn its adapter address during a paired connection, or you can enter the adapter's MAC and local IP together. The iPad reports the Mac reachable after a pinned connection succeeds. | Wake a paired Mac on the matching local Wi-Fi or Ethernet network, with automatic or manual address configuration. |
 
 Menu Bar and automatic Wake-on-LAN address discovery require the fork's Mac
-host. Menu Bar messages use fork-specific protocol kinds `0xF0` and `0xF1`,
-so use Mac and device builds that both support those kinds. Wake-on-LAN depends
+host. Menu Bar messages use protocol kinds 52 and 53, the numbers upstream
+reserved for them ([PR #486](https://github.com/Saffsanity/sill/pull/486)).
+Fork builds from before 28 December 2026 used `0xF0` and `0xF1`: update the Mac
+host and every device together, or Menu Bar does not work between them. Wake-on-LAN depends
 on the Mac and network configuration; a complete physical sleep-to-wake cycle
 has not yet been verified for these builds.
 
@@ -118,8 +120,11 @@ Sill has layouts of its own.
   the window under its pointer. Chinese, Japanese, Korean and other languages
   whose input methods compose text are typed with the keyboards you set up on
   your device: you compose and choose there, and what you choose is typed on
-  your Mac. Dictation types on your Mac too. Reverse Scrolling, in Settings,
-  turns a finger's scroll and the on-screen trackpad's the other way.
+  your Mac. Dictation types on your Mac too. Turn on Keyboard for Text Fields, in
+  Settings, and your device's keyboard comes up by itself when you tap a text
+  field on your Mac, and goes away when you leave the field. Reverse
+  Scrolling, in Settings, turns a finger's scroll and the on-screen trackpad's
+  the other way.
   A finger held a moment on the picture and then moved drags what's under it,
   a window, a slider or a selection, and one lifted without moving right-clicks;
   with Hold, Then Drag off, in Settings, a hold right-clicks at once.
@@ -178,8 +183,10 @@ Sill has layouts of its own.
 - **The Virtual Desktop** gives your device a desktop of its own, after your
   Mac's screens: turn on Add a desktop for your devices in Sill's Settings ›
   Displays on your Mac (off unless you turn it on), or Virtual Desktop in
-  Settings on a device you paired, then tap Desktop to step to it. It takes
-  your device's size and refresh rate, follows it as it turns, and goes 5
+  Settings on a device you paired, then tap Desktop to step to it, or turn on
+  Start on the Virtual Desktop there to connect straight to it. It takes
+  your device's size and refreshes as fast as its screen (120 Hz or 60), follows
+  it as it turns, and goes 5
   seconds after no device shows it. An app you open from Apps while you're
   there opens on it, unless you turn off Open apps on the Virtual Desktop.
   A Mac with no working screen, such as a MacBook with its lid closed or a Mac
@@ -216,6 +223,7 @@ Sill has layouts of its own.
   at the end of Settings, show them again.
 - **Nearby**, your device finds your Mac with Bonjour on your local network.
   Over a USB cable, your Mac shows as Wired and the connection uses the cable.
+  If your Mac is on both Ethernet and Wi-Fi, your device uses its Ethernet.
   With no shared network, Direct Wireless Connection (off by default) connects
   over peer-to-peer Wi-Fi, the way AirDrop does.
 - **Pairing**: you pair each iPhone or iPad with your Mac once. Tap your Mac on
@@ -238,6 +246,11 @@ Sill has layouts of its own.
   a relay or tunnel running on the Mac itself, such as a userspace Tailscale
   node or an SSH tunnel, counts as away too. When your device comes home and your
   network lists your Mac, the session moves to your network by itself.
+  Away from home your device asks for up to 60 fps. On an iPhone or iPad with
+  ProMotion, **High Frame Rate Away** in Sill's Settings, under **Connection and
+  Security**, asks for up to 120. That uses up to twice the data, and on a slow or
+  unsteady connection the picture can stutter or lag more. The Mac's Frame Rate and
+  Low Power Mode still hold it.
 - **When the link can't keep up**, Sill for Mac notices that it is holding
   frames back and tells your device, which says so over the picture and, in
   its Settings, offers a quality the link can carry.
@@ -310,8 +323,9 @@ are Swift.
 ## Tips
 
 Sill is free, with no ads, no tracking and no subscription. If it is useful to
-you, a tip through [GitHub Sponsors](https://github.com/sponsors/Saffsanity)
-helps pay for the developer account. A tip unlocks nothing: every feature is
+you, a tip through [GitHub Sponsors](https://github.com/sponsors/Saffsanity),
+[Buy Me a Coffee](https://buymeacoffee.com/noahsaffer) or
+[Ko-fi](https://ko-fi.com/saffsanity) helps pay for the developer account. A tip unlocks nothing: every feature is
 free. Who sponsors Sill, who has contributed, and how to join
 them: [getsill.app/contribute](https://getsill.app/contribute).
 

@@ -1,25 +1,46 @@
 import CoreGraphics
 
-/// The phone's base keys and Arrow Keys preference, and the sizing of the shared scrolling key strip.
-/// The preference adds four arrows after shift. Editing shortcuts follow the base keys and any arrows.
+/// What the shared scrolling key strip holds, and its sizing. One order on every screen: escape through shift, this
+/// device's share switches while the Mac takes them (Mic, Camera and Flip, right after shift), the arrows (on a phone
+/// only with Arrow Keys on), the editing shortcuts, and with Function Keys on F1 to F12, last, so that no switch
+/// moves Copy and Paste far from the arrows. The caps are equal squares and the strip scrolls; a rule stands between groups.
 enum PhoneKeyRow {
-    /// Arrow Keys, this device's switch (Settings › This iPhone › Keys): off unless turned on, read by the
+    /// Arrow Keys, this device's switch (Settings › Keyboard and Dictation › Keys): off unless turned on, read by the
     /// key row and the Settings panel. The device's own preference, never sent.
     static let arrowKeysKey = "Sill.arrowKeys"
     static let arrowKeysDefault = false
+    /// Function Keys, this device's switch in the same place: off unless turned on, for the phone's row and the halves'.
+    static let functionKeysKey = "Sill.functionKeys"
+    static let functionKeysDefault = false
 
     /// The six base caps, escape through shift.
     static let named = 6
     /// The arrows the switch adds after them.
     static let arrows = 4
-    /// Where the arrows start among the caps: the left arrow, right after shift.
-    static var firstArrow: Int { named }
+    /// F1 to F12, which Function Keys adds at the strip's end.
+    static let functions = 12
 
-    /// The number of caps before the editing shortcuts in a phone's key row.
-    static func capCount(arrowKeys: Bool) -> Int { arrowKeys ? named + arrows : named }
+    /// This device's share switches as caps of the row, Share Microphone and Share Camera, and which camera it shares.
+    enum Toggle: Hashable, CaseIterable { case microphone, camera, flip }
+
+    /// The toggles in the row, in their order: Mic and Camera each while this Mac takes it from this device; Flip beside Camera.
+    static func toggles(microphone: Bool, camera: Bool) -> [Toggle] {
+        (microphone ? [.microphone] : []) + (camera ? [.camera, .flip] : [])
+    }
+
+    /// Whether a tap on `toggle` does something now: Flip only while this device shares its camera (`sharing`: Share Camera is on
+    /// for this Mac); else its cap is grey, and VoiceOver says why (`Copy.flipWaits`).
+    static func live(_ toggle: Toggle, sharing: Bool) -> Bool { toggle != .flip || sharing }
+
+    /// Where the arrows start among the caps: the left arrow, right after shift and the share switches' caps.
+    static func firstArrow(toggles: Int = 0) -> Int { named + toggles }
+
+    /// The number of caps before the editing shortcuts in the key row.
+    static func capCount(toggles: Int = 0, arrowKeys: Bool) -> Int { named + toggles + (arrowKeys ? arrows : 0) }
 
     /// Whether Settings offers Arrow Keys: where the stream screen draws a phone's arrangement upright (an
-    /// iPhone, the iPhone Duo's cover among them: DuoLayout.phoneArrangement), never on an iPad.
+    /// iPhone, the iPhone Duo's cover among them: DuoLayout.phoneArrangement), never on an iPad. Function Keys is offered
+    /// everywhere: every device has a key row upright.
     static func offered(phoneArrangement: Bool) -> Bool { phoneArrangement }
 
     /// The square shortcut buttons, with 44 pt from one center to the next.
@@ -54,12 +75,12 @@ enum PhoneKeyRow {
         func atEnd(scrolled: CGFloat) -> Bool { !fadesTrailing(scrolled: scrolled) }
     }
 
-    /// The VoiceOver jump between the base keys and the first arrow.
-    static func voiceOverFocus(atEnd: Bool) -> Int { atEnd ? 0 : firstArrow }
+    /// The VoiceOver jump between the base keys and the first arrow, the cap at `arrows`.
+    static func voiceOverFocus(atEnd: Bool, arrows: Int) -> Int { atEnd ? 0 : arrows }
 
-    /// The words: Settings › This iPhone › Keys, and VoiceOver's action on the row's caps.
+    /// The words: Settings › Keyboard and Dictation › Keys, and VoiceOver's action on the row's caps.
     enum Copy {
-        /// The group's heading in Settings, under This iPhone: the key row's switches.
+        /// The group's heading in Settings: the key row's switches.
         static let group = "Keys"
         static let title = "Arrow Keys"
         /// Under the switch.
@@ -69,5 +90,18 @@ enum PhoneKeyRow {
         static let showArrows = "Show the arrow keys"
         static let showModifiers = "Show the modifier keys"
         static func scrollAction(atEnd: Bool) -> String { atEnd ? showModifiers : showArrows }
+        /// To F1, on every cap while Function Keys is on.
+        static let showFunctions = "Show the function keys"
+        /// A toggle's short name, in the Large Content Viewer and for Voice Control. VoiceOver says the switch's own name
+        /// (Share Microphone, Share Camera), and Flip's camera to come (CameraPolicy.Copy.flip).
+        static func word(_ toggle: Toggle) -> String {
+            switch toggle {
+            case .microphone: return "Mic"
+            case .camera: return "Camera"
+            case .flip: return "Flip"
+            }
+        }
+        /// VoiceOver's hint on Flip while it is grey, after iOS's own "dimmed".
+        static let flipWaits = "Turn on Share Camera to switch cameras."
     }
 }
