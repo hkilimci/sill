@@ -146,7 +146,7 @@ class TextSizeButton(context: Context, dp: Dp, private val step: () -> Double) :
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (!button.contains(e.x, e.y)) return false
+                if (!isEnabled || !button.contains(e.x, e.y)) return false
                 tracking = true; startX = e.x
                 parent?.requestDisallowInterceptTouchEvent(true)
                 onDown()
@@ -222,16 +222,19 @@ class TextSizeButton(context: Context, dp: Dp, private val step: () -> Double) :
         info.className = "android.widget.SeekBar"
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) info.stateDescription = Copy.textSizeValue(scale)
         else info.text = Copy.textSizeValue(scale)
-        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
-        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        if (isEnabled) {
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        }
     }
 
     /** TalkBack's adjustable action: one detent up or down (VoiceOver's adjustable action). */
     var onStep: (Boolean) -> Unit = {}
 
-    override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean = when (action) {
-        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> { onStep(true); sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED); true }
-        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> { onStep(false); sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED); true }
+    override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean = when {
+        !isEnabled -> super.performAccessibilityAction(action, arguments)
+        action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> { onStep(true); sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED); true }
+        action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> { onStep(false); sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED); true }
         else -> super.performAccessibilityAction(action, arguments)
     }
 }
@@ -268,12 +271,14 @@ class KeyCapView(context: Context, private val dp: Dp, val key: KeyRow.Key) : Vi
         val cx = drawn.centerX(); val cy = drawn.centerY()
         when (val k = key) {
             is KeyRow.Key.Press -> { text.color = tint.argb; Look.textCentred(c, Look.fit(k.title, text, drawn.width() - dp(4.0)), cx, cy, text) }
+            is KeyRow.Key.Editing -> { text.color = tint.argb; Look.textCentred(c, Look.fit(k.title, text, drawn.width() - dp(4.0)), cx, cy, text) }
             is KeyRow.Key.Modifier -> { text.color = tint.argb; Look.textCentred(c, Look.fit(k.title, text, drawn.width() - dp(4.0)), cx, cy, text) }
             is KeyRow.Key.Arrow -> Look.symbol(c, dp, when (k.direction) {
                 KeyRow.Direction.Left -> Symbol.ChevronLeft; KeyRow.Direction.Right -> Symbol.ChevronRight
                 KeyRow.Direction.Up -> Symbol.ChevronUp; KeyRow.Direction.Down -> Symbol.ChevronDown
             }, cx, cy, 15.0, tint, bgc)
             KeyRow.Key.Keyboard -> Look.symbol(c, dp, Symbol.Keyboard, cx, cy, 17.0, tint, bgc)
+            KeyRow.Key.Trackpad -> Look.symbol(c, dp, Symbol.Trackpad, cx, cy, 17.0, tint, bgc)
             KeyRow.Key.Spotlight -> Look.symbol(c, dp, Symbol.Spotlight, cx, cy, 16.0, tint, bgc)
         }
         if (isPressed) c.drawRoundRect(drawn, r, r, BarButton.pressed)
@@ -281,8 +286,9 @@ class KeyCapView(context: Context, private val dp: Dp, val key: KeyRow.Key) : Vi
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
-        info.className = if (key is KeyRow.Key.Modifier) "android.widget.ToggleButton" else "android.widget.Button"
-        if (key is KeyRow.Key.Modifier) { info.isCheckable = true; info.isChecked = lit }
+        val toggle = key is KeyRow.Key.Modifier || key == KeyRow.Key.Trackpad
+        info.className = if (toggle) "android.widget.ToggleButton" else "android.widget.Button"
+        if (toggle) { info.isCheckable = true; info.isChecked = lit }
     }
 }
 

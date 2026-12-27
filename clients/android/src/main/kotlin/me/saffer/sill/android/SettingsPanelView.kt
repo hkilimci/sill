@@ -45,6 +45,7 @@ data class PanelModel(
     val now: Double,
     /** This device's Keep Screen On (its own preference, never sent). */
     val keepScreenOn: Boolean = true,
+    val portraitTrackpad: Boolean = true,
 )
 
 /**
@@ -59,6 +60,7 @@ class SettingsPanelView(context: Context, dp: Dp) : Sheet(context, dp) {
     var onDone: () -> Unit = {}
     var onDisconnect: () -> Unit = {}
     var onKeepScreenOn: (Boolean) -> Unit = {}
+    var onPortraitTrackpad: (Boolean) -> Unit = {}
     /** The most height the panel may take (core's layout gives the room). */
     var maxHeight = Int.MAX_VALUE
 
@@ -153,6 +155,10 @@ class SettingsPanelView(context: Context, dp: Dp) : Sheet(context, dp) {
             add(SwitchRow(context, dp, PanelCopy.keepScreenOn, m.keepScreenOn, true, false) { onKeepScreenOn(it) })
         })
         middle.addView(Footnote(context, dp, PanelCopy.keepScreenOnFooter(mac, m.device, m.keepScreenOn)))
+        middle.addView(Group(context, dp).apply {
+            add(SwitchRow(context, dp, "Portrait Trackpad", m.portraitTrackpad, true, false) { onPortraitTrackpad(it) })
+        })
+        middle.addView(Footnote(context, dp, "Turn off to make more room for the picture. You can still tap and scroll on the picture."))
     }
 
     private fun pending(m: PanelModel, f: SettingsField) = m.pendingSince(f)?.let { m.now - it >= Ui.pendingDelay } ?: false

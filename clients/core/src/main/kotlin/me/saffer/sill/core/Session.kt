@@ -190,6 +190,7 @@ interface SessionListener {
     /** A kind 18 that verified and whose signer is this connection's Mac. */
     fun onMacInfo(info: MacInfo, fingerprint: ByteArray) {}
     fun onMacMenu(menu: MacMenu) {}
+    fun onMenuBarReply(reply: MenuBarReply) {}
     fun onClipboard(text: String) {}
     fun onStats(stats: ClientStats) {}
     fun onEnded(end: SessionEnd) {}
@@ -333,6 +334,14 @@ class SillSession(
     fun fetchMenu(f: FetchMenu) = send(StreamMessage.json(Kind.FETCH_MENU, f.toJson()))
     fun pressMenuItem(p: PressMenuItem) = send(StreamMessage.json(Kind.PRESS_MENU_ITEM, p.toJson()))
 
+    fun requestMenuBar(request: MenuBarRequest): Boolean = synchronized(inputLock) {
+        if (windowList?.menuBarExtras != true || ended.get()) return@synchronized false
+        flushMove()
+        if (request.action is MenuBarAction.OpenOnDesktop || request.action == MenuBarAction.ReturnToSource) userChoices++
+        send(StreamMessage.json(Kind.MENU_BAR_REQUEST, request.toJson()))
+        true
+    }
+
     /** Input aimed at the stream. Pointer moves are coalesced to one per 8 ms; anything else flushes a waiting move first. */
     fun input(e: InputEvent) {
         synchronized(inputLock) {
@@ -433,6 +442,9 @@ class SillSession(
                 if (v != null && connection.peerFingerprint?.contentEquals(v.second) == true) listener.onMacInfo(v.first, v.second)
             }
             Kind.MAC_MENU -> listener.onMacMenu(MacMenu.fromJson(JsonObj.parse(m.payload)))
+            Kind.MENU_BAR_REPLY -> if (windowList?.menuBarExtras == true) {
+                listener.onMenuBarReply(MenuBarReply.fromJson(JsonObj.parse(m.payload)))
+            }
             Kind.CLIPBOARD -> Clipboard.fromJson(JsonObj.parse(m.payload)).text?.let { if (shareClipboard) listener.onClipboard(it) }
             Kind.GOODBYE -> goodbye = try { Goodbye.fromJson(JsonObj.parse(m.payload)) } catch (_: JsonException) { Goodbye("") }
             else -> {}   // the tick, and kinds this build does not know

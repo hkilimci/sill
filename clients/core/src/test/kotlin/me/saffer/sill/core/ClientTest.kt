@@ -31,8 +31,8 @@ class ClientTest {
         override fun onSessionEnded(outcome: GoodbyePolicy.Outcome) { ended.add(outcome) }
     }
 
-    private fun client(ui: UI, store: KeyValueStore = KeyValueStore.Memory()) =
-        SillClient(info, store, IdentityStore.InKeyValue(store), ui, object : SessionListener {})
+    private fun client(ui: UI, store: KeyValueStore = KeyValueStore.Memory(), wakeSubnet: String? = null) =
+        SillClient(info, store, IdentityStore.InKeyValue(store), ui, object : SessionListener {}, wakeSubnetFor = { wakeSubnet })
 
     private fun <T> LinkedBlockingQueue<T>.next(s: Long = 10): T = assertNotNull(poll(s, TimeUnit.SECONDS), "timed out")
 
@@ -118,6 +118,71 @@ class ClientTest {
             while ((c.saved.all.single().revoked.not() || ui.lastRows.single().word != "Not paired") && System.nanoTime() < until) Thread.sleep(50)
             assertTrue(c.saved.all.single().revoked)
             assertEquals("Not paired", ui.lastRows.single().word)
+            c.stop()
+        }
+    }
+
+    @Test
+    fun wakeAddressKeepsAnOfflineMacVisibleAndSurvivesRelaunch() {
+        ModelHost().use { host ->
+            val store = KeyValueStore.Memory()
+            val ui = UI()
+            val c = client(ui, store)
+            val mac = SavedMac(host.macID, Base64Url.encode(host.fingerprint), host.macName,
+                Base64Url.encode(host.recognitionKey), pairedAt = 1.0, method = "code")
+            c.saved.save(mac)
+            assertTrue(c.rows().isEmpty())
+            c.setWakeAddress(mac.macID, "02:1A:2B:3C:4D:5E")
+            val row = ui.lastRows.single()
+            assertNull(row.found)
+            assertEquals("Saved", row.word)
+            assertEquals("02:1A:2B:3C:4D:5E", row.saved?.wakeAddress)
+
+            val reopened = client(UI(), store)
+            assertEquals(row.saved?.wakeAddress, reopened.rows().single().saved?.wakeAddress)
+            reopened.setFound(listOf(host.found()))
+            assertIs<HomeDial.Decision.Pinned>(reopened.rows().single().decision)
+            reopened.setFound(emptyList())
+            reopened.setWakeAddress(mac.macID, null)
+            assertTrue(reopened.rows().isEmpty())
+            assertNull(SavedMacs(store).byID(mac.macID)?.wakeAddress)
+            reopened.forget(mac.macID)
+            assertNull(SavedMacs(store).byID(mac.macID))
+            reopened.stop()
+            c.stop()
+        }
+    }
+
+    @Test
+    fun learnsWakeAddressFromTheFirstPairedCatalogWithoutReplacingAnOverride() {
+        ModelHost().use { host ->
+            val store = KeyValueStore.Memory()
+            val ui = UI()
+            val c = client(ui, store, wakeSubnet = "192.168.19.0/24")
+            host.wakeOnLANAddress = "02-aa-bb-cc-dd-01"
+            val result = LinkedBlockingQueue<PairOutcome>()
+            c.pairWithLink(host.link()) { result.add(it) }
+            assertIs<PairOutcome.Paired>(result.next(20))
+            ui.started.next(20)
+            while (ui.rows.next(5).singleOrNull()?.saved?.learnedWakeAddress == null) Unit
+            assertEquals("02:AA:BB:CC:DD:01", SavedMacs(store).byID(host.macID)?.effectiveWakeAddress)
+            assertEquals("192.168.19.0/24", SavedMacs(store).byID(host.macID)?.effectiveWakeSubnet)
+
+            c.setWakeAddress(host.macID, "02:AA:BB:CC:DD:02")
+            assertNull(SavedMacs(store).byID(host.macID)?.effectiveWakeSubnet)
+            c.setWakeAddress(host.macID, "02:AA:BB:CC:DD:02", "10.0.0.0/24")
+            assertEquals("10.0.0.0/24", SavedMacs(store).byID(host.macID)?.effectiveWakeSubnet)
+            c.disconnect()
+            ui.ended.next()
+            host.wakeOnLANAddress = "02:aa:bb:cc:dd:03"
+            c.connect(c.rows().single())
+            ui.started.next(20)
+            while (ui.rows.next(5).singleOrNull()?.saved?.learnedWakeAddress != "02:AA:BB:CC:DD:03") Unit
+            assertEquals("02:AA:BB:CC:DD:02", SavedMacs(store).byID(host.macID)?.effectiveWakeAddress)
+            assertEquals("10.0.0.0/24", SavedMacs(store).byID(host.macID)?.effectiveWakeSubnet)
+            c.setWakeAddress(host.macID, null)
+            assertEquals("192.168.19.0/24", SavedMacs(store).byID(host.macID)?.effectiveWakeSubnet)
+            assertEquals("02:AA:BB:CC:DD:03", SavedMacs(store).byID(host.macID)?.effectiveWakeAddress)
             c.stop()
         }
     }

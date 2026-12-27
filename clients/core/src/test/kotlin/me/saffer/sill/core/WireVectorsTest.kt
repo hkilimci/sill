@@ -49,7 +49,8 @@ class WireVectorsTest {
     @Test
     fun theKindsAreTheMacs() {
         val swift = objects("kinds").associate { it.reqInt("kind") to it.reqString("name") }
-        assertEquals(swift, Kind.names)
+        val forkKinds = mapOf(0xF0 to "menuBarExtraRequest", 0xF1 to "menuBarExtraReply")
+        assertEquals(swift + forkKinds, Kind.names)
     }
 
     @Test
