@@ -7,7 +7,7 @@ project's overview, requirements and build instructions follow below.
 ## What's different in this fork
 
 The Mac and iPad changes build on upstream main at commit
-[`e20a92cb`](https://github.com/Saffsanity/sill/commit/e20a92cb119bbf2d2abfa94f3bda5bfec1f2db3a)
+[`dae186ea`](https://github.com/Saffsanity/sill/commit/dae186eac8c687aed2d285e5590a9320aa2b42a0)
 (0.7.1 development, 28 December 2026). The Android app in this repository is based on the
 Android client proposed in [upstream PR #167](https://github.com/Saffsanity/sill/pull/167).
 
