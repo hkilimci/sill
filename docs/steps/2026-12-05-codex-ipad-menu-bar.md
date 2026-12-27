@@ -13,12 +13,12 @@ Accessibility, the permission Sill already holds, on its own queue, and presses 
 stale ID answers "The menu bar changed. Reopen Menu Bar and try again." The wire is
 `MenuBarExtras.swift` in StreamProtocol.
 
-Compatibility: additive only. The host sets `WindowList.menuBarExtras = true` (optional, absent from
-older hosts); the device shows Menu Bar and sends kind 48 (`menuBarExtraRequest`) only when its
-window list says so. The host sends kind 49 (`menuBarExtraReply`) only to the device that asked. No
-older peer receives either kind.
+Compatibility: the host sets `WindowList.menuBarExtras = true` (optional, absent from older hosts).
+The device shows Menu Bar and sends kind `0xF0` (`menuBarExtraRequest`) when its window list says so.
+The host sends kind `0xF1` (`menuBarExtraReply`) only to the device that asked. Update the fork's Mac,
+iPad and Android builds together when moving from the original kinds 48 and 49.
 
-Verified: `Tests/checks/run-all.sh repo-rules protocol` pass (protocol: kinds 48 and 49, request and
+Verified: `Tests/checks/run-all.sh repo-rules protocol` pass (protocol: message kinds, request and
 reply round trips, the capability absent from older catalogs). Live, on the user's iPad mini with a
 side-by-side test build of the host: the list loads and an item's menu opens.
 
