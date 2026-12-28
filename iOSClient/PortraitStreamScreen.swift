@@ -121,6 +121,8 @@ struct PortraitMetrics {
 /// The picture pane, the key row, the trackpad and the drawer are the same views in both; each
 /// arrangement places them. Settings is a whole-screen pane over either (StreamScreen's).
 struct PortraitStreamScreen: View {
+    static let trackpadKey = "Sill.portraitTrackpad"
+
     @ObservedObject var client: StreamClient
     var metrics: PortraitMetrics = .regular
     @Binding var drawerOpen: Bool
@@ -153,6 +155,7 @@ struct PortraitStreamScreen: View {
     /// switch on: `PhonePortraitLayout.largerPicture(switchOn:streaming:)`); nil for the phone's usual
     /// arrangement (the switch off, the Desktop or nothing streaming), and in the halves.
     var largerKeyboard: CGFloat? = nil
+    let trackpadVisible: Bool
     /// The iPhone Duo's cover upright (StreamScreen's `coverColumn`): the camera's column at the screen's trailing
     /// edge, which the phone's rows under the picture reach into below what iOS keeps of it (Noah, 2026-12-20,
     /// mockup A); nil everywhere else. `coverScreen`: the screen's width with the column, from this screen's
@@ -184,6 +187,10 @@ struct PortraitStreamScreen: View {
     var showChrome: () -> Void = {}
 
     private var streamShape: RoundedRectangle { RoundedRectangle(cornerRadius: hidden ? 0 : 12, style: .continuous) }
+    /// The trackpad's room is there: Portrait Trackpad is on, or the touch controller stands in it.
+    private var padStands: Bool { trackpadVisible || touchPadOn }
+    /// Aa has the Mac's window at a size of its own.
+    private var fitsMacWindow: Bool { client.textScaleSelectable && textScale != nil }
     /// The Duo's fold across this screen (StreamScreen, iOS 27.1): where the halves split.
     @Environment(\.duoFold) private var duoFold
     /// Where the fold lies, in the way or not: a keyboard UIKit reports from its top edge is the laptop pose's page, no
@@ -221,7 +228,7 @@ struct PortraitStreamScreen: View {
                 // On the Duo's cover upright the arrangement runs on over the camera's column (this screen reaches
                 // over it, below); where this screen could not, drawn from its top leading corner, wider than it.
                 let size = CGSize(width: cover == nil ? geo.size.width : max(geo.size.width, coverScreen), height: geo.size.height)
-                phone(PhonePortraitLayout(size: size, keyboard: largerKeyboard, column: cover, textSize: aaInBar), origin: geo.frame(in: .global).origin)
+                phone(PhonePortraitLayout(size: size, keyboard: largerKeyboard, column: cover, textSize: aaInBar, trackpadVisible: padStands), origin: geo.frame(in: .global).origin)
                     .frame(width: size.width, height: size.height, alignment: .topLeading)
             } else {
                 halves(geo.size, origin: geo.frame(in: .global).origin)
@@ -247,7 +254,7 @@ struct PortraitStreamScreen: View {
         // At the middle, as before; on the Duo (iOS 27.1) at the fold's real band half-folded, and
         // open flat at the picture's own shape (docs/iphone-duo-plan.md, (b1) and (b2)).
         var natural = DuoPosture.portraitSplit(size, duoFold, aspect: client.duoPaneAspect(textScale: textScale),
-                                               controls: metrics.controlsHeight)
+                                               controls: metrics.controlsHeight, trackpadVisible: padStands)
         // An iPad's small window with Touch Controller on: the picture gives the controller the room it needs.
         if TouchPadDebug.shows(touchControllerOn) {
             natural = TouchPadRoom.halves(natural, size: size, fold: duoFold, controls: metrics.controlsHeight, side: metrics.padSide)
@@ -347,8 +354,10 @@ struct PortraitStreamScreen: View {
                     .padding(.leading, 22)
                     // Hangs from just under the window bar, so the button that opened it stays visible. From the strip in the
                     // crease it opens over the bend, where iOS's keyboard, asked for at its search box, covers none of it.
-                    .padding(.top, crease == nil ? split.controls + metrics.padTop + metrics.barHeight + 8 : 2 * DuoPosture.paneInset)
-                    .padding(.bottom, crease == nil ? metrics.padBottom : size.height - split.picture + 2 * DuoPosture.paneInset)
+                    .padding(.top, !padStands ? 8 : crease == nil ? split.controls + metrics.padTop + metrics.barHeight + 8 : 2 * DuoPosture.paneInset)
+                    .padding(.bottom, !padStands ? size.height - half + 8 : crease == nil ? metrics.padBottom : size.height - split.picture + 2 * DuoPosture.paneInset)
+                    // With Portrait Trackpad off the controls are at the foot: the list opens over the picture, above them.
+                    .modifier(AfterRow1(active: !padStands))
                     .transition(.opacity.lettingGo)
             }
         }
@@ -443,7 +452,7 @@ struct PortraitStreamScreen: View {
     private func rowAlone(_ rect: CGRect) -> some View {
         KeyRow(metrics: metrics.keyboardRow(caps: rect.height), keys: .full, latched: $latched, locked: $locked,
                keyboardShown: keyboardShown,
-               send: { client.sendFromKeyRow($0) },
+               send: sendKey,
                toggleKeyboard: { overlay.toggleKeyboard() },
                showSpotlight: client.active == .desktop, share: ShareKeys(client, openSettingsAt: openSettingsAt),
                mac: client.macKeys, tell: { client.tell($0) },
@@ -526,16 +535,18 @@ struct PortraitStreamScreen: View {
             // The touch controller, while it is on, in the trackpad's place, which stays empty here (StreamScreen draws it
             // there, in Full Screen too: TouchPadRoom.standing): no trackpad drawn or reachable
             // (TouchPadLayout.Placement.trackpadShown).
-            if TouchPadLayout.Placement.trackpadShown(controllerOn: touchPadOn) {
-                // The pad's own height, or a tall picture's shape (PhonePortraitLayout.tallPictureSpan), or on the Duo's
-                // flat pad any picture's (DuoPane.padSpan); under Sill's own keyboard, where the pad is much wider than tall,
-                // the picture's (LaptopKeyboard.padSpan).
-                trackpad(verticalSpan: laptop ? LaptopKeyboard.padSpan(width: row, video: client.videoSize)
-                             : PhonePortraitLayout.tallPictureSpan(padWidth: pad.width, video: client.videoSize)
-                                ?? DuoPane.padSpan(pad: pad, video: client.videoSize, fold: duoFold),
-                         hands: laptop ? typing.hands : nil)
-            } else {
-                Color.clear
+            if padStands {
+                if TouchPadLayout.Placement.trackpadShown(controllerOn: touchPadOn) {
+                    // The pad's own height, or a tall picture's shape (PhonePortraitLayout.tallPictureSpan), or on the Duo's
+                    // flat pad any picture's (DuoPane.padSpan); under Sill's own keyboard, where the pad is much wider than tall,
+                    // the picture's (LaptopKeyboard.padSpan).
+                    trackpad(verticalSpan: laptop ? LaptopKeyboard.padSpan(width: row, video: client.videoSize)
+                                 : PhonePortraitLayout.tallPictureSpan(padWidth: pad.width, video: client.videoSize)
+                                    ?? DuoPane.padSpan(pad: pad, video: client.videoSize, fold: duoFold),
+                             hands: laptop ? typing.hands : nil)
+                } else {
+                    Color.clear
+                }
             }
         }
         .padding(.top, laptop ? keysTop ?? LaptopKeyboard.top : metrics.padTop)
@@ -689,6 +700,8 @@ struct PortraitStreamScreen: View {
         // column takes every row back to its width without the column (`lift.layout`, the widths drawn).
         let lift = PhoneKeyboardLift(layout, glass: hidden || preview ? nil : phoneGlass(origin: origin),
                                      tuck: hideThumbnailsWhileTyping)
+        let viewport = hidden ? room.size
+            : fitsMacWindow && !layout.trackpadVisible ? lift.room.size : layout.picture.size
         let span = lift.layout.trackpadSpan(video: client.videoSize)
         return phoneStack(layout, lift: lift, span: span)
             // The rows go up and come back with the keyboard (its own animation carries the frame's reports;
@@ -696,8 +709,9 @@ struct PortraitStreamScreen: View {
             .animation(.easeOut(duration: 0.25), value: [lift.lift, lift.tucked ? 1 : 0])
             // The viewport: the picture's pane, or with Larger Picture its whole room (never the pane
             // at the picture's shape, which would hold a window at the shape it has); full screen, the room.
-            // Never the lifted room: the Mac resizes nothing for a keyboard.
-            .onChange(of: hidden ? room.size : layout.picture.size, initial: true) { _, size in onPanelSize(size) }
+            // Never the lifted room, so that the Mac resizes nothing for a keyboard; but with Portrait Trackpad off and
+            // the window fitted (Aa) it is, for the picture has no other room then.
+            .onChange(of: viewport, initial: true) { _, size in onPanelSize(size) }
             // As the halves say it: the last keyboard's height here, and what one iOS reports with no place is taken for, so that
             // it covers no key (DuoPane.unplaced).
             .onChange(of: DuoPane.phoneHeight(here(keyboardFrame.frame, origin: origin), size: layout.size), initial: true) { _, height in
@@ -734,7 +748,8 @@ struct PortraitStreamScreen: View {
         // (TouchPadLayout.Placement; StreamScreen draws it, TouchPadRoom.standing): both stay empty here. Row 1 keeps the
         // Keyboard button, and with the keyboard up the rows lift as ever.
         let keysShown = TouchPadLayout.Placement.phoneKeyRowShown(controllerOn: touchPadOn, keyboardUp: keyboardShown)
-        let rows: [CGRect] = larger ? [lift.row1, lift.keys, lift.trackpad] : [lift.row1, lift.strip, lift.keys, lift.trackpad]
+        let controls = larger ? [lift.row1, lift.keys] : [lift.row1, lift.strip, lift.keys]
+        let rows = layout.trackpadVisible ? controls + [lift.trackpad] : controls
         let rects: [CGRect] = [hidden ? room : lift.frame(video: client.videoSize)] + rows
         return ZStack(alignment: .topLeading) {
             // The swipe in's preview draws the rows with the black they sit on and nothing of the picture's place
@@ -772,11 +787,13 @@ struct PortraitStreamScreen: View {
                     } else {
                         Color.clear.accessibilityHidden(true)
                     }
-                    if TouchPadLayout.Placement.trackpadShown(controllerOn: touchPadOn) {
-                        trackpad(verticalSpan: span).accessibilityHidden(drawerOpen)
-                            .transition(chromeTransition)
-                    } else {
-                        Color.clear.accessibilityHidden(true)
+                    if layout.trackpadVisible {
+                        if TouchPadLayout.Placement.trackpadShown(controllerOn: touchPadOn) {
+                            trackpad(verticalSpan: span).accessibilityHidden(drawerOpen)
+                                .transition(chromeTransition)
+                        } else {
+                            Color.clear.accessibilityHidden(true)
+                        }
                     }
                 }
             }
@@ -787,7 +804,7 @@ struct PortraitStreamScreen: View {
                     dim.placed(lift.dim[index], in: layout.size)
                 }
                 drawer
-                    .modifier(AfterRow1(active: larger))
+                    .modifier(AfterRow1(active: layout.drawerAboveControls))
                     .placed(lift.drawer, in: layout.size)
                     .transition(.opacity.lettingGo)
             }
@@ -968,11 +985,17 @@ struct PortraitStreamScreen: View {
             .tourTarget(.strip, inset: WindowStrip.tourBand(pad: metrics.thumbPad))
     }
 
+    /// A key of the row, sent. With Portrait Trackpad off and a direct mode there is no pointer of this device's to keep, so the
+    /// key goes as any input does.
+    private func sendKey(_ event: InputEvent) {
+        if trackpadVisible || TouchMode.stored(touchModeRaw) == .trackpad { client.sendFromKeyRow(event) } else { client.sendInput(event) }
+    }
+
     /// A key row key keeps what the sprite shows (StreamClient.sendFromKeyRow). Its Keyboard cap brings Sill's own keyboard
     /// back where that was put away (LaptopKeyboard.Situation.bringsBack), else iOS's.
     private func keyRow(_ keys: KeyRow.Keys, hidden: Bool = false) -> some View {
         KeyRow(metrics: metrics, keys: keys, latched: $latched, locked: $locked, keyboardShown: keyboardShown,
-               send: { client.sendFromKeyRow($0) },
+               send: sendKey,
                toggleKeyboard: { if laptopKeyboard.bringsBack { laptopKeyboardAway = false } else { overlay.toggleKeyboard() } },
                showSpotlight: client.active == .desktop, share: ShareKeys(client, openSettingsAt: openSettingsAt), hidden: hidden,
                mac: client.macKeys, tell: { client.tell($0) },

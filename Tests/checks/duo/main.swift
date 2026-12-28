@@ -179,6 +179,13 @@ func flat(_ aspect: CGFloat, _ s: CGSize = upright) -> DuoPosture.PortraitSplit 
     DuoPosture.portraitSplit(s, .known(nil), aspect: aspect, controls: controls)
 }
 check(flat(1.6) == .init(picture: 424, controls: 424), "16:10: 653×408 and its 8 pt")
+for fold: FoldInfo in [.inferred, .known(nil)] {
+    let noPad = DuoPosture.portraitSplit(upright, fold, aspect: 1.6, controls: controls, trackpadVisible: false)
+    check(noPad.picture == upright.height - controls && noPad.controls == noPad.picture,
+          "no trackpad: an unfolded portrait pane fills the height above the controls")
+}
+check(DuoPosture.portraitSplit(upright, .known(laptopFold), aspect: 1.6, controls: controls, trackpadVisible: false)
+      == .init(picture: 455, controls: 496), "no trackpad: the picture and controls still clear the physical fold")
 check(flat(1512.0 / 982) == .init(picture: 440, controls: 440), "a MacBook's Desktop, 1512×982")
 check(flat(16.0 / 9) == .init(picture: 383, controls: 383), "16:9")
 check(flat(4.0 / 3) == .init(picture: 506, controls: 506), "4:3")

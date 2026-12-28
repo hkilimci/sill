@@ -65,8 +65,7 @@ struct PhoneKeyboardLift: Equatable {
     let rulerBesideMenus: CGRect
     let drawer: CGRect
     let dim: [CGRect]
-    /// The room the picture's frame keeps to: the layout's picture (the viewport, unchanged) less the lift at
-    /// its foot.
+    /// The layout's picture less the lift at its foot. With the trackpad off, a fitted window uses this viewport.
     let room: CGRect
 
     /// `glass`: the keyboard's top in the stream screen, nil for none; `tuck`: Hide Thumbnails While Typing.
@@ -109,8 +108,8 @@ struct PhoneKeyboardLift: Equatable {
         // The trackpad as laid out while nothing moved; else from the key row down.
         let padTop = tucked || lifted > 0 ? keys.maxY + L.rowGap : layout.trackpad.minY
         trackpad = CGRect(x: layout.trackpad.minX, y: padTop, width: layout.trackpad.width,
-                          height: max(0, height - L.bottom - padTop))
-        if layout.largerPicture {
+                          height: layout.trackpadVisible ? max(0, height - L.bottom - padTop) : 0)
+        if layout.drawerAboveControls {
             drawer = CGRect(x: layout.drawer.minX, y: layout.drawer.minY, width: layout.drawer.width,
                             height: max(0, layout.drawer.height - lift))
         } else {
@@ -126,6 +125,9 @@ struct PhoneKeyboardLift: Equatable {
     /// Larger Picture `pane(video:)`) while it fits the room; else as tall as the room, at its own shape,
     /// whole points, centred across, from the room's top.
     func frame(video: CGSize) -> CGRect {
+        if !layout.trackpadVisible, lift > 0 {
+            return PhonePortraitLayout.fitPicture(in: room, video: video)
+        }
         let laid = layout.largerPicture ? layout.pane(video: video) : layout.picture
         guard laid.height > room.height else { return laid }
         let wide = min(room.width, (laid.width * room.height / laid.height + 0.01).rounded(.down))

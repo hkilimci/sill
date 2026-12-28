@@ -163,6 +163,7 @@ struct HostSettingsPanel: View {
     @AppStorage(CreaseStrip.switchKey) private var creaseStrip = CreaseStrip.defaultOn
     /// Use When Open Flat under it (LaptopFlat): off unless turned on, read by the stream screen, never sent.
     @AppStorage(LaptopFlat.switchKey) private var laptopFlat = LaptopFlat.defaultOn
+    @AppStorage(PortraitStreamScreen.trackpadKey) private var portraitTrackpad = true
     /// Shake to Show Controls (full screen, docs/full-screen-plan.md): on unless turned off, never sent.
     @AppStorage(FullScreenPolicy.shakeKey) private var shakeShowsControls = true
     @AppStorage(FullScreenPolicy.startKey) private var startInFullScreen = false
@@ -193,6 +194,7 @@ struct HostSettingsPanel: View {
     /// This device's Even Motion (docs/frame-pacing-plan.md): on unless turned off, never sent; every window's picture hears of
     /// a change at once (FrameClock.setEven).
     @AppStorage(EvenMotion.key) private var evenMotion = EvenMotion.defaultOn
+    @AppStorage(StreamClient.keepScreenOnKey) private var keepScreenOn = true
     /// Hold, Then Drag and Follow the Pointer act in Direct Touch alone: dimmed in Trackpad mode (TouchMode).
     private var directTouchRowsAct: Bool { TouchMode.directTouchRowsAct(touchMode) }
     /// The mode as this Mac makes it (Native Touch only with one that has it).
@@ -1592,6 +1594,8 @@ struct HostSettingsPanel: View {
         case .shake: return AnyView(shakeRow)
         case .pictureInPicture: return AnyView(pictureInPictureRow)
         case .statsForNerds: return AnyView(statsForNerdsRow)
+        case .keepScreenOn: return AnyView(keepScreenOnRow)
+        case .portraitTrackpad: return AnyView(portraitTrackpadRow)
         case .sendAudio: return AnyView(sendAudio)
         case .microphone: return AnyView(microphoneRows)
         case .touchMode: return AnyView(touchModeRow)
@@ -1664,6 +1668,7 @@ struct HostSettingsPanel: View {
         case .largerPicture: return AnyView(largerPictureControl)
         case .startInFullScreen: return AnyView(startInFullScreenControl)
         case .shake: return AnyView(shakeControl)
+        case .keepScreenOn: return AnyView(keepScreenOnControl)
         case .pictureInPicture: return AnyView(pictureInPictureControl)
         case .statsForNerds: return AnyView(statsForNerdsControl)
         case .sendAudio: return AnyView(sendAudioControl)
@@ -1673,6 +1678,7 @@ struct HostSettingsPanel: View {
         case .cameraMirror: return AnyView(cameraMirrorRow)
         case .microphone: return AnyView(microphoneControl)
         case .touchMode: return AnyView(touchModeControl)
+        case .portraitTrackpad: return AnyView(portraitTrackpadControl)
         case .trackpadSpeed: return AnyView(trackpadSpeedControl)
         case .holdThenDrag: return AnyView(holdThenDragControl)
         case .reverseScrolling: return AnyView(reverseScrollingControl)
@@ -2684,6 +2690,7 @@ struct HostSettingsPanel: View {
         case .largerPicture: return String(localized: "Larger Picture")
         case .startInFullScreen: return FullScreenPolicy.Copy.startTitle
         case .shake: return FullScreenPolicy.Copy.shakeTitle
+        case .keepScreenOn: return String(localized: "Keep Screen On")
         case .pictureInPicture: return PictureInPicturePolicy.Copy.title
         case .statsForNerds: return StatsForNerds.Copy.title
         case .sendAudio: return String(localized: "Send Audio")
@@ -2695,6 +2702,7 @@ struct HostSettingsPanel: View {
         case .touchMode: return String(localized: "Touch Mode")
         case .trackpadSpeed: return TrackpadSpeed.rowTitle
         case .holdThenDrag: return TouchHold.title
+        case .portraitTrackpad: return String(localized: "Portrait Trackpad")
         case .reverseScrolling: return String(localized: "Reverse Scrolling")
         case .followPointer: return StreamZoom.FollowPointer.title
         case .thumbnailHold: return ThumbnailHold.title
@@ -2801,6 +2809,7 @@ struct HostSettingsPanel: View {
         case .largerPicture: return on(largerPicture)
         case .startInFullScreen: return on(startInFullScreen)
         case .shake: return on(shakeShowsControls)
+        case .keepScreenOn: return on(keepScreenOn)
         case .pictureInPicture: return on(pictureInPicture)
         case .statsForNerds: return on(statsForNerds)
         case .sendAudio: return on(shown?.sendAudio)
@@ -2812,6 +2821,7 @@ struct HostSettingsPanel: View {
         case .touchMode: return touchMode.title
         case .trackpadSpeed: return TrackpadSpeed.stored(trackpadSpeedRaw).label
         case .holdThenDrag: return on(holdThenDrag)
+        case .portraitTrackpad: return on(portraitTrackpad)
         case .reverseScrolling: return on(reverseScroll)
         case .followPointer: return on(followPointer)
         case .thumbnailHold: return ThumbnailHold.valueText(thumbnailHold)
@@ -2889,6 +2899,7 @@ struct HostSettingsPanel: View {
         case .largerPicture: return [Self.largerPictureFooter(brings: client.bringsToDesktop)]
         case .startInFullScreen: return [FullScreenPolicy.Copy.startFootnote]
         case .shake: return [FullScreenPolicy.Copy.shakeFootnote(device: device)]
+        case .keepScreenOn: return [Self.keepScreenOnFooter(mac: mac, device: device, on: keepScreenOn)]
         case .pictureInPicture: return [PictureInPicturePolicy.Copy.footnote(mac: mac, device: device)]
         case .statsForNerds: return [StatsForNerds.Copy.footnote(device: device)]
         case .sendAudio, .mute:
@@ -2901,6 +2912,7 @@ struct HostSettingsPanel: View {
             + (TouchMode.offersNative(client.hostNativeTouch) ? [TouchMode.whenTouchesStop] : [])
         case .trackpadSpeed: return [TrackpadSpeed.footnote(device: device, isiOSAppOnMac: Self.onAMac)]
         case .holdThenDrag: return [TouchHold.footnote]
+        case .portraitTrackpad: return [Self.portraitTrackpadFootnote]
         case .reverseScrolling: return [Self.reverseScrollFooter(device: device)]
         case .followPointer: return [StreamZoom.FollowPointer.footnote]
         case .thumbnailHold: return [ThumbnailHold.footnote]
@@ -3496,6 +3508,40 @@ struct HostSettingsPanel: View {
         }
     }
 
+    /// Portrait Trackpad: this device's switch, on unless turned off, never sent; off gives the trackpad's room to the picture.
+    @ViewBuilder private var portraitTrackpadRow: some View {
+        Rows {
+            one(.portraitTrackpad)
+        }
+        Footnote(text: Self.portraitTrackpadFootnote)
+    }
+
+    private static var portraitTrackpadFootnote: String {
+        String(localized: "Turn off to make more room for the picture. You can still tap and scroll on the picture itself.")
+    }
+
+    @ViewBuilder private var portraitTrackpadControl: some View {
+        Toggle(isOn: $portraitTrackpad) {
+            RowName(String(localized: "Portrait Trackpad")).foregroundStyle(Palette.text)
+        }
+        .rowFrame()
+    }
+
+    /// Keep Screen On: this device's switch, on unless turned off, never sent.
+    @ViewBuilder private var keepScreenOnRow: some View {
+        Rows {
+            one(.keepScreenOn)
+        }
+        Footnote(text: Self.keepScreenOnFooter(mac: mac, device: device, on: keepScreenOn))
+    }
+
+    @ViewBuilder private var keepScreenOnControl: some View {
+        Toggle(isOn: $keepScreenOn) {
+            RowName(String(localized: "Keep Screen On")).foregroundStyle(Palette.text)
+        }
+        .rowFrame()
+    }
+
     /// Stats for Nerds (docs/stats-plan.md; Noah, 2026-12-20): this device's switch, last on Picture and Display; the
     /// overlay over the picture shows or goes as it moves, no reconnect.
     @ViewBuilder private var statsForNerdsRow: some View {
@@ -3827,6 +3873,12 @@ struct HostSettingsPanel: View {
     @ViewBuilder private var keyRowRow: some View {
         Rows { one(.keyRow) }
             .padding(.bottom, 12)
+    }
+
+    /// Under Keep Screen On: what it does while connected, on or off (`DeviceIdleTimer.keep`).
+    static func keepScreenOnFooter(mac: String, device: String, on: Bool) -> String {
+        on ? String(localized: "While connected to \(mac), this \(device) doesn’t dim or lock by itself, so a stream you only watch stays in view.")
+           : String(localized: "This \(device) dims and locks by itself while connected, as it does elsewhere.")
     }
 
     /// Keys, the switches of this device's key row: on an iPhone, Arrow Keys (#287, PhoneKeyRow), off unless turned on, with

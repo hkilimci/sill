@@ -20,7 +20,7 @@ MUTANTS = {
     "M7 one gap too many in a row": ("(row.width - CGFloat(count - 1) * gap)", "(row.width - CGFloat(count) * gap)"),
     "M8 the caps' gap 10": ("caps = Self.split(keys, count: Self.capCount, gap: Self.gap)", "caps = Self.split(keys, count: Self.capCount, gap: 10)"),
     "M9 seven caps": ("static let capCount = 6", "static let capCount = 7"),
-    "M10 the trackpad to the edge": ("height: max(0, height - Self.bottom - padTop))", "height: max(0, height - padTop))"),
+    "M10 the trackpad to the edge": ("trackpadVisible ? max(0, height - Self.bottom - padTop) : 0", "trackpadVisible ? max(0, height - padTop) : 0"),
     "M11 the span as the pad's height": ("trackpadSpan = trackpad.width / Self.aspect", "trackpadSpan = trackpad.height"),
     "M12 the ruler's step never reduced": ("let rulerStep = max(0, min(maxRulerStep, room / rulerSpans))", "let rulerStep = maxRulerStep"),
     "M13 the ruler on Keyboard": ("(ruler, rulerStep) = Self.ruler(on: buttons[Button.textSize.rawValue], in: row1)",
@@ -47,7 +47,7 @@ MUTANTS = {
     # Larger Picture (docs/larger-picture-plan.md).
     "L1 no clearance above the keyboard": ("static let keyboardClearance: CGFloat = 10", "static let keyboardClearance: CGFloat = 0"),
     "L2 the room's fixed height without the clearance": ("band + capHeight + rowGap + keyboardClearance", "band + capHeight + rowGap"),
-    "L3 the room 16:10 whatever the keyboard": ("height: largerHeight ?? pictureHeight)", "height: pictureHeight)"),
+    "L3 the room 16:10 whatever the keyboard": ("trackpadVisible ? (largerHeight ?? pictureHeight)", "trackpadVisible ? pictureHeight"),
     "L4 no least footprint": ("let footprint = keyboard.map { max($0, Self.minTrackpad + Self.bottom) }", "let footprint = keyboard"),
     "L5 the thumbnails' row kept": ("size: CGSize(width: max(0, width - 2 * (Self.side - Self.stripInset)), height: 0))",
                                     "size: CGSize(width: max(0, width - 2 * (Self.side - Self.stripInset)), height: Self.stripHeight))"),

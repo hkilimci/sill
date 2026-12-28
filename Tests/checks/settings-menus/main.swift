@@ -43,7 +43,7 @@ for row in settings {
 check("the first screen's settings: Quality, Resolution and Frame Rate (one card) and Full Screen, nothing else",
       M.firstScreenRows.filter { $0.kind == .setting } == [.stream, .fullScreen])
 check("the first screen: the callouts, the card, Full Screen, Favorites, the menus, the version", M.firstScreenRows == [.notices, .stream, .fullScreen, .favorites, .menus, .version])
-check("fifty-four settings in all: the fifty-one, the Keys group in three, and Key Row", settings.count == 54)
+check("fifty-six settings in all: the fifty-one, the Keys group in three, Key Row, Portrait Trackpad and Keep Screen On", settings.count == 56)
 check("no page lists what the screens place themselves (the menus, the version, This iPad, the problem, the line while loading)",
       Page.allCases.allSatisfy { p in !M.rows(p).contains { [.favorites, .menus, .version, .deviceHeading, .problem, .macStatus, .notices].contains($0) } })
 check("page(of:) agrees", settings.allSatisfy { r in M.page(of: r).map { M.rows($0).contains(r) } ?? M.firstScreenRows.contains(r) })
@@ -51,9 +51,9 @@ check("page(of:) agrees", settings.allSatisfy { r in M.page(of: r).map { M.rows(
 // Which page each is on, as the brief groups them (a row it did not name: where its subject is).
 let expected: [Page: [Row]] = [
     .picture: [.virtualDisplay, .virtualDesktop, .hdr, .prioritizeSpeed, .appliesNote, .startOnVirtual, .bringWindows, .smoothing,
-               .evenMotion, .largerPicture, .startInFullScreen, .shake, .pictureInPicture, .statsForNerds],
+               .evenMotion, .largerPicture, .startInFullScreen, .shake, .keepScreenOn, .pictureInPicture, .statsForNerds],
     .sound: [.sendAudio, .camera, .microphone],
-    .touch: [.touchMode, .trackpadSpeed, .holdThenDrag, .reverseScrolling, .followPointer, .gestures, .pinch],
+    .touch: [.touchMode, .portraitTrackpad, .trackpadSpeed, .holdThenDrag, .reverseScrolling, .followPointer, .gestures, .pinch],
     .bar: [.keyRow, .rowKeys, .hideAa, .thumbnailHold, .hideThumbnails],
     .keyboard: [.textFields, .clipboard, .laptopKeys, .keys],
     .controllers: [.gameController],
@@ -185,7 +185,7 @@ check("and with Full Screen", M.firstScreen(olderFull).mac == [.macStatus, .full
 let picture = M.content(.picture, all)
 check("Picture and Display: a refused change's callout over the Mac's rows, then This iPad over this device's",
       picture.mac == [.problem, .virtualDisplay, .virtualDesktop, .hdr, .prioritizeSpeed, .appliesNote, .startOnVirtual, .bringWindows]
-      && picture.device == [.deviceHeading, .smoothing, .evenMotion, .largerPicture, .startInFullScreen, .shake, .pictureInPicture, .statsForNerds])
+      && picture.device == [.deviceHeading, .smoothing, .evenMotion, .largerPicture, .startInFullScreen, .shake, .keepScreenOn, .pictureInPicture, .statsForNerds])
 check("Stats for Nerds this device's, under This iPad on its page", !Row.statsForNerds.macs
       && M.content(.picture, all).device.last == .statsForNerds && M.content(.picture, all).device.first == .deviceHeading)
 check("Picture and Display loading: the line, then This iPad's rows", M.content(.picture, older).mac == [.macStatus]
@@ -238,8 +238,8 @@ for p in Page.allCases where M.content(p, all).mac.isEmpty {
     check("around a fold, a page of this device's alone (\(p)): its first half leading, the rest trailing, in order",
           sides.leading + sides.trailing == c.device && sides.leading.count == (c.device.count + 1) / 2)
 }
-check("around a fold, Touch and Trackpad's seven: four and three", M.content(.touch, all).aroundFold.leading == Array(M.rows(.touch).prefix(4))
-      && M.content(.touch, all).aroundFold.trailing == Array(M.rows(.touch).suffix(3)))
+check("around a fold, Touch and Trackpad's eight: four and four", M.content(.touch, all).aroundFold.leading == Array(M.rows(.touch).prefix(4))
+      && M.content(.touch, all).aroundFold.trailing == Array(M.rows(.touch).suffix(4)))
 // Noah, 2026-12-27: "this and any other specifically menu related items should now reside in a new menu".
 check("Bar and Keys: this device's alone, on every device and with any Mac, Key Row first", [all, phone, pad, duo, bare, older].allSatisfy { h in
     M.menus(h).contains(.bar) && M.content(.bar, h).mac.isEmpty && M.content(.bar, h).device.first == .keyRow && M.shows(.rowKeys, h) })

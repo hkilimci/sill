@@ -1,0 +1,24 @@
+**The fork on upstream main at 9dc74e8, with upstream's key row in place of its own (2026-12-28, branch `merge/upstream-main-2`).**
+
+**How.** Made from upstream main, not from the fork's: `wake-on-lan` and `codex/ipad-menu-bar` merged in, then the fork's other work
+carried over by hand, then the fork's main joined as a parent with its tree left out. So nothing of the old shortcuts comes back
+through a merge that finds no conflict.
+
+**Kept.** Menu Bar (kinds 52 and 53), Wake Mac, the Android client (`clients/`), Portrait Trackpad, Keep Screen On, Aa at 1× at the
+start of a session.
+
+**Gone, for upstream's.** The fork's key row (Copy, Paste and Select All among its keys), its Shortcuts button and panel in
+landscape, the row above the keyboard there and the picture's room above it. Upstream's row is on the upright screen alone; Settings,
+Bar and Keys sets it up. Sill for Mac's words are upstream's too ("iPhone or iPad", not "device"): its sentences are translated now.
+
+**Changed on the way.**
+- Portrait Trackpad and Keep Screen On are in the search of Settings and can be Favorites, as every setting there. Their
+  sentences, and Menu Bar's, are in the String Catalog, in English alone.
+- Keep Screen On goes through `DeviceIdleTimer`, the one place that holds auto-lock off. Before, that timer gave auto-lock back after
+  its ten minutes without use, whatever the switch said.
+- The tour's keys card has the key row alone while Portrait Trackpad is off.
+- `clients/core`'s message samples know kinds 66 and 67. The Android client itself has neither.
+
+**Verified.** VERIFIED_PLACEHOLDER
+
+**Not verified.** Nothing was built: neither app of Swift's, nor Android's, nor its tests (asked for so). Nothing ran on a device.

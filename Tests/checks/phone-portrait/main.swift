@@ -750,6 +750,17 @@ for rule in largerRules {
     check("Larger Picture grid (\(largerSizes) layouts): \(rule.name)" + (rule.firstFailure.map { " — first failure at \($0)" } ?? ""), rule.firstFailure == nil)
 }
 
+for size in [CGSize(width: 320, height: 548), CGSize(width: 393, height: 802), CGSize(width: 440, height: 900)] {
+    for keyboard: CGFloat? in [nil, 301] {
+        let withPad = PhonePortraitLayout(size: size, keyboard: keyboard)
+        let withoutPad = PhonePortraitLayout(size: size, keyboard: keyboard, trackpadVisible: false)
+        check("\(size), keyboard estimate \(String(describing: keyboard)): the pane uses the trackpad's space",
+              withoutPad.picture.width == withPad.picture.width && withoutPad.picture.height > withPad.picture.height
+              && withoutPad.trackpad.height == 0 && withoutPad.keys.maxY == size.height - PhonePortraitLayout.bottom
+              && withoutPad.drawer.maxY < withoutPad.row1.minY)
+    }
+}
+
 // A monitor turned to portrait, in the standard arrangement: the pointer crosses its height as
 // readily as its width, where ÷ 1.6 made the height about three times quicker (a tester's 2160×3840
 // screen). Pictures wider than tall keep today's span.

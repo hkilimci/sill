@@ -149,6 +149,8 @@ enum SettingsMenus {
         /// Even Motion (docs/frame-pacing-plan.md; Noah, 2026-12-22): this device's switch, under Picture Smoothing.
         case evenMotion
         case largerPicture, startInFullScreen, shake, pictureInPicture
+        /// Keep Screen On, and Portrait Trackpad (the key row's switch too): this device's.
+        case keepScreenOn, portraitTrackpad
         /// Stats for Nerds (docs/stats-plan.md): this device's switch, last on the page.
         case statsForNerds
         // Sound, Camera and Microphone (Noah, 2026-12-22: "I want Sound, Camera and Microphone grouped please, leaving the
@@ -241,10 +243,10 @@ enum SettingsMenus {
         case .picture:
             // Stats for Nerds last, after Picture in Picture (the brief of 2026-12-21).
             return [.virtualDisplay, .virtualDesktop, .hdr, .prioritizeSpeed, .appliesNote, .startOnVirtual, .bringWindows,
-                    .smoothing, .evenMotion, .largerPicture, .startInFullScreen, .shake, .pictureInPicture, .statsForNerds]
+                    .smoothing, .evenMotion, .largerPicture, .startInFullScreen, .shake, .keepScreenOn, .pictureInPicture, .statsForNerds]
         // In the order its name says them.
         case .sound: return [.sendAudio, .camera, .microphone]
-        case .touch: return [.touchMode, .trackpadSpeed, .holdThenDrag, .reverseScrolling, .followPointer, .gestures, .pinch]
+        case .touch: return [.touchMode, .portraitTrackpad, .trackpadSpeed, .holdThenDrag, .reverseScrolling, .followPointer, .gestures, .pinch]
         // The keys, then the bar's buttons and thumbnails. Start in Full Screen and Shake to Show Controls stay on Picture and
         // Display, where they were (Noah, 2026-12-27).
         case .bar: return [.keyRow, .rowKeys, .hideAa, .thumbnailHold, .hideThumbnails]
@@ -357,7 +359,7 @@ enum SettingsMenus {
         case .favorites, .menus, .version, .deviceHeading, .testTop, .testParts, .testMore, .figuresFirst, .figuresRest, .connectionTest: return true
         case .smoothing, .trackpadSpeed, .holdThenDrag, .reverseScrolling, .followPointer, .thumbnailHold, .gestures,
              .pinch, .textFields, .keyRow, .rowKeys, .keys, .gameController, .recording,
-             .name, .keepInBackground, .tour, .thanks, .statsForNerds, .hideAa:
+             .name, .keepInBackground, .tour, .thanks, .statsForNerds, .hideAa, .keepScreenOn, .portraitTrackpad:
             return true
         case .evenMotion: return h.fastScreen
         case .largerPicture: return h.largerPicture

@@ -23,9 +23,9 @@ func check(_ name: String, _ ok: Bool) { if !ok { fails += 1; print("FAIL", name
 let names: Set<String> = [
     "quality", "resolution", "frameRate", "fullScreen",
     "virtualDisplay", "fillPicture", "virtualDesktop", "virtualDesktopApps", "hdr", "prioritizeSpeed", "startOnVirtual", "bringWindows",
-    "fillDesktop", "smoothing", "evenMotion", "largerPicture", "startInFullScreen", "shake", "pictureInPicture", "statsForNerds",
+    "fillDesktop", "smoothing", "evenMotion", "largerPicture", "startInFullScreen", "shake", "keepScreenOn", "pictureInPicture", "statsForNerds",
     "sendAudio", "mute", "camera", "cameraPosition", "cameraMirror", "microphone",
-    "touchMode", "trackpadSpeed", "holdThenDrag", "reverseScrolling", "followPointer", "thumbnailHold", "gestures", "pinch", "rotate",
+    "touchMode", "portraitTrackpad", "trackpadSpeed", "holdThenDrag", "reverseScrolling", "followPointer", "thumbnailHold", "gestures", "pinch", "rotate",
     "textFields", "hideThumbnails", "clipboard", "pasteRightAway", "clipboardImages", "paste", "laptopKeyboard", "laptopFlat", "creaseStrip", "swipeToType", "arrowKeys", "functionKeys",
     "standardFunctionKeys", "soundKey", "appsKeyboard", "holdToLock", "dictatedLineBreaks", "macKeyCommands", "optionAsCommand", "capsLock",
     "gameController", "touchController", "controllerTrackpad", "combineControllers", "pencil", "pencilIgnoresFingers", "pencilSmoothing", "pencilOutline",

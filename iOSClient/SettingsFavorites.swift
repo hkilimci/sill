@@ -22,11 +22,11 @@ extension SettingsMenus {
         case quality, resolution, frameRate, fullScreen
         // Picture and Display.
         case virtualDisplay, fillPicture, virtualDesktop, virtualDesktopApps, hdr, prioritizeSpeed, startOnVirtual, bringWindows, fillDesktop
-        case smoothing, evenMotion, largerPicture, startInFullScreen, shake, pictureInPicture, statsForNerds
+        case smoothing, evenMotion, largerPicture, startInFullScreen, shake, keepScreenOn, pictureInPicture, statsForNerds
         // Sound, Camera and Microphone.
         case sendAudio, mute, camera, cameraPosition, cameraMirror, microphone
         // Touch and Trackpad.
-        case touchMode, trackpadSpeed, holdThenDrag, reverseScrolling, followPointer, gestures, pinch, rotate
+        case touchMode, portraitTrackpad, trackpadSpeed, holdThenDrag, reverseScrolling, followPointer, gestures, pinch, rotate
         // Bar and Keys. All but Key Row were on other pages before it (Noah, 2026-12-27), by these names.
         case keyRow, arrowKeys, functionKeys, standardFunctionKeys, soundKey, holdToLock
         case hideAa, thumbnailHold, hideThumbnails
@@ -62,12 +62,14 @@ extension SettingsMenus {
             case .largerPicture: return .largerPicture
             case .startInFullScreen: return .startInFullScreen
             case .shake: return .shake
+            case .keepScreenOn: return .keepScreenOn
             case .pictureInPicture: return .pictureInPicture
             case .statsForNerds: return .statsForNerds
             case .sendAudio, .mute: return .sendAudio
             case .camera, .cameraPosition, .cameraMirror: return .camera
             case .microphone: return .microphone
             case .touchMode: return .touchMode
+            case .portraitTrackpad: return .portraitTrackpad
             case .trackpadSpeed: return .trackpadSpeed
             case .holdThenDrag: return .holdThenDrag
             case .reverseScrolling: return .reverseScrolling

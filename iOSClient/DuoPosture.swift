@@ -216,7 +216,12 @@ extension DuoPosture {
     ///   shape across the screen's width (`aspect`, width over height), between `minimumPane` and
     ///   what leaves the controls (`controls`, their rows but the trackpad) a `minimumTrackpad`; the
     ///   trackpad grows into the rest.
-    static func portraitSplit(_ size: CGSize, _ fold: FoldInfo, aspect: CGFloat, controls: CGFloat) -> PortraitSplit {
+    static func portraitSplit(_ size: CGSize, _ fold: FoldInfo, aspect: CGFloat, controls: CGFloat,
+                              trackpadVisible: Bool = true) -> PortraitSplit {
+        if !trackpadVisible, fold.horizontalBand == nil {
+            let pane = max(0, size.height - controls)
+            return PortraitSplit(picture: pane, controls: pane)
+        }
         switch fold {
         case .inferred:
             let half = (size.height / 2).rounded()

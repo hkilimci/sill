@@ -1,5 +1,37 @@
 # Sill
 
+This fork adds controls for using a Mac from an iPad or Android device. It is
+based on [Saffsanity/sill](https://github.com/Saffsanity/sill); the original
+project's overview, requirements and build instructions follow below.
+
+## What's different in this fork
+
+The Mac and iPad changes build on upstream main at commit
+[`9dc74e80`](https://github.com/Saffsanity/sill/commit/9dc74e80)
+(0.7.1 development, 28 December 2026). The Android app in this repository is based on the
+Android client proposed in [upstream PR #167](https://github.com/Saffsanity/sill/pull/167).
+
+| Feature | Mac / iPad fork | Android fork |
+| --- | --- | --- |
+| Shortcuts | Upstream's own key row, which you set up in **Settings → Bar and Keys**. The fork's earlier shortcuts row and landscape panel are gone. | The fork's shortcut bar and keyboard controls. |
+| Portrait trackpad | Turn the portrait trackpad on or off in settings. | Turn the portrait trackpad on or off from the shortcuts. |
+| Mac menu bar | Open **Apps → Menu Bar** to list the Mac's status items and use their menus. Items that require a popover can be opened on the Mac desktop. | The same Menu Bar controls, with the fork's Mac host. |
+| Wake-on-LAN | Wake a paired Mac on the local network. The fork can learn its adapter address during a paired connection, or you can enter the adapter's MAC and local IP together. The iPad reports the Mac reachable after a pinned connection succeeds. | Wake a paired Mac on the matching local Wi-Fi or Ethernet network, with automatic or manual address configuration. |
+
+Menu Bar and automatic Wake-on-LAN address discovery require the fork's Mac
+host. Menu Bar messages use protocol kinds 52 and 53, the numbers upstream
+reserved for them ([PR #486](https://github.com/Saffsanity/sill/pull/486)).
+Fork builds from before 28 December 2026 used `0xF0` and `0xF1`: update the Mac
+host and every device together, or Menu Bar does not work between them. Wake-on-LAN depends
+on the Mac and network configuration. It has woken a sleeping Mac from an iPad and
+from an Android device, with builds from before this merge.
+
+For Android, build from the `clients` directory with
+`./gradlew :android:assembleRelease`. Sign the release APK before installation.
+Android requires version 10 (API 29) or later and has its own version number.
+
+## Upstream Sill
+
 Any window from your Mac, on your iPhone and iPad.
 
 Sill shows a window from your Mac, or the whole desktop, on your iPhone or
@@ -10,6 +42,9 @@ Mac. Your Mac and your device connect on the same network, over a USB cable,
 with Direct Wireless Connection when they share no network, or through your
 own VPN, such as Tailscale, with Remote Access. There is no account and no
 server in between.
+
+More systems are in development in this repository
+([below](#other-systems-in-development)).
 
 **[getsill.app](https://getsill.app)** ·
 [Download for Mac](https://getsill.app/download) ·
@@ -141,6 +176,11 @@ Sill has layouts of its own.
   plays it a moment behind the picture, never ahead of it. Your Mac keeps
   playing it too. A tap on Sound in the key row, or Mute in a device's Settings,
   silences it on that device alone.
+- **Keep Screen On** (in this repository, not in a release yet), in the
+  settings panel's Picture and Display page and on by default, keeps
+  your device's screen from dimming or locking while it shows your Mac, so a
+  window you only watch stays in view. Turn it off and Auto-Lock works as it
+  does everywhere else.
 - **On iPhone Duo**, Sill follows the hinge: open it flat and your Mac fills
   the inner display; half open, the picture is above the fold with a trackpad
   and keys below; closed, Sill runs on the cover display. Nothing you touch
@@ -277,6 +317,26 @@ offers each night's build too, built and signed by GitHub from Sill's newest cod
 looking at it first. A nightly installs only when you click Update Now; Automatically update Sill
 installs releases only. A nightly is offered the release it led up to once that is out.
 
+## Other systems (in development)
+
+The Android client in `clients/` is a development preview:
+[docs/clients-plan.md](docs/clients-plan.md) says what was checked, how, and
+the steps still to try on devices. These are written in Kotlin, around one
+shared core that speaks Sill's protocol, where the Mac and iPhone and iPad apps
+are Swift.
+
+- **Sill for Android** is a client of your Mac, like the iPhone and iPad app:
+  phones, tablets and foldables on Android 10 or later. It pairs with your Mac
+  the same way (scan the code, or type its 12 digits), streams a window or the
+  Desktop decoded by the phone's own HEVC decoder, and takes touch, the
+  on-screen trackpad and keys, a hardware keyboard (Ctrl as ⌘), Aa, the Apps
+  drawer, the Settings panel, the Mac's menus and Keep Screen On. Its screens
+  are drawn from the iPhone and iPad app's own design. On a foldable it reads
+  the fold as Sill does on iPhone Duo: half open, the picture above the fold
+  with the trackpad and keys below; open flat, the whole inner screen. It is
+  checked at the Galaxy Z Fold 8's 4:3 inner screen and other Folds, Flips,
+  Pixel Folds and Razrs. It uses only Android's own APIs.
+
 ## Tips
 
 Sill is free, with no ads, no tracking and no subscription. If it is useful to
@@ -326,6 +386,17 @@ The iPhone and iPad app:
    Mac. The first time, a Sill for Mac built from this repository asks you to
    pair: scan the code it shows, or connect the device with a USB cable.
 
+The Android client ([above](#other-systems-in-development)) builds with
+Gradle in `clients/`: a JDK 17 or later, and the Android SDK (`ANDROID_HOME`).
+`./gradlew test` runs its tests and the shared core's, with no device;
+[docs/clients-plan.md](docs/clients-plan.md) has every check, and
+[docs/ui-parity.md](docs/ui-parity.md) how its screens follow the iPhone and
+iPad app's.
+
+```
+cd clients && ./gradlew :android:assembleDebug
+```
+
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) has the rest: every command-line
 flag, the test tools and the simulator harness, permissions and how to reset
 them, Remote Access, troubleshooting and releases.
@@ -335,7 +406,8 @@ them, Remote Access, troubleshooting and releases.
 Issues are welcome: bug reports, questions and ideas. For a pull request, keep
 to the conventions and decisions in [CLAUDE.md](CLAUDE.md): Swift and Apple
 frameworks only, no third-party dependencies, nothing that needs a server, and
-latency before picture quality. Open an issue before starting anything large.
+latency before picture quality. `clients/` is the exception that
+docs/BRIEF.md records: Kotlin, with only each platform's own APIs. Open an issue before starting anything large.
 Before a pull request, `Tests/checks/run-all.sh` runs the same pure checks as
 CI, in about five minutes and with no device.
 Contributions are accepted under the project's license. Please report a

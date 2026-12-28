@@ -57,6 +57,8 @@ needs its four pbxproj entries by hand). Where the rest is written:
 - docs/*-plan.md — each feature's plan, its results and Noah's answers.
 - Tests/checks/*/README.md — what each pure check checks (`Tests/checks/list.sh` prints them all).
 
+The Kotlin core and Android client live under `clients/`. See [docs/clients-plan.md](docs/clients-plan.md) for their build and test entry points.
+
 ## Build and run
 
 Every command, test hook and harness argument: docs/BUILD-AND-RUN.md (this section until

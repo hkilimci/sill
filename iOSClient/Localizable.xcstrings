@@ -14549,6 +14549,7 @@
         }
       }
     },
+    "A menu bar request is already in progress." : {},
     "A moving picture" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20700,6 +20701,7 @@
         }
       }
     },
+    "Back to Previous View" : {},
     "Back to Sill’s Own." : {
       "localizations" : {
         "de" : {
@@ -21013,6 +21015,7 @@
         }
       }
     },
+    "Below the bar: the row of keys." : {},
     "Beta" : {
       "localizations" : {
         "de" : {
@@ -40356,6 +40359,7 @@
         }
       }
     },
+    "Keep Screen On" : {},
     "Keep it after no device shows it" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -44341,6 +44345,7 @@
         }
       }
     },
+    "Menu Bar" : {},
     "Menus" : {
       "localizations" : {
         "de" : {
@@ -50955,6 +50960,7 @@
         }
       }
     },
+    "Open on Desktop" : {},
     "Open the app list" : {
       "localizations" : {
         "de" : {
@@ -57609,6 +57615,7 @@
         }
       }
     },
+    "Portrait Trackpad" : {},
     "Power User" : {
       "localizations" : {
         "de" : {
@@ -77581,6 +77588,7 @@
         }
       }
     },
+    "The Mac did not answer. Try again." : {},
     "The Mac didn’t answer. Open the menu again." : {
       "localizations" : {
         "de" : {
@@ -77685,6 +77693,7 @@
         }
       }
     },
+    "The Mac has no available menu bar items." : {},
     "The Picture" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -81828,6 +81837,7 @@
         }
       }
     },
+    "This %@ dims and locks by itself while connected, as it does elsewhere." : {},
     "This %@ has no Face ID or Touch ID, so it can’t keep a Mac’s password." : {
       "localizations" : {
         "de" : {
@@ -82526,6 +82536,7 @@
         }
       }
     },
+    "This Mac does not offer Menu Bar access." : {},
     "This Mac locked." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -84789,6 +84800,7 @@
         }
       }
     },
+    "Turn off to make more room for the picture. You can still tap and scroll on the picture itself." : {},
     "Turn on %@ in Sill’s Settings on %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -86112,6 +86124,7 @@
         }
       }
     },
+    "Under the buttons: the row of keys." : {},
     "Under the picture, in the row of buttons: Apps and Desktop." : {
       "localizations" : {
         "de" : {
@@ -86372,6 +86385,7 @@
         }
       }
     },
+    "Under the windows: the row of keys." : {},
     "Undo" : {
       "localizations" : {
         "de" : {
@@ -90399,6 +90413,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "當 %1$@ 上的 App 正在收聽時，你離開 Sill 後，這台 %2$@ 的麥克風仍會繼續運作。除非你自己開啟「共享麥克風」，否則不會傳出任何聲音。"
+          }
+        }
+      }
+    },
+    "While connected to %@, this %@ doesn’t dim or lock by itself, so a stream you only watch stays in view." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "While connected to %1$@, this %2$@ doesn’t dim or lock by itself, so a stream you only watch stays in view."
           }
         }
       }

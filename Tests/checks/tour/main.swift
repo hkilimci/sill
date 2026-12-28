@@ -1299,6 +1299,9 @@ check(laptopFirst.rows[2].spans.filter(\.strong).map(\.text) == ["Touch and hold
 check(laptopFirst.rows.map(\.symbol) == ["command", "cursorarrow.click.2", "hand.draw"], "laptop's symbols")
 check(laptopFirst.hint == "Below the bar: the row of keys, then the trackpad.", "laptop's hint")
 let laptopPhone = words(.laptop, F, device: "iPhone", first: true)
+let noPad = words(.laptop, F, device: "iPhone", first: true, features: with { $0.portraitTrackpad = false })
+check(noPad.title == "Keys" && noPad.subtitle == nil && noPad.rows.count < laptopPhone.rows.count && !texts(noPad).joined().contains("trackpad")
+      && !noPad.hint.contains("trackpad"), "Portrait Trackpad off: the key row's card says nothing of a trackpad")
 check(texts(laptopPhone) == [K1, K2, K3, K4off] && laptopPhone.rows.last?.symbol == "arrowkeys", "a phone's laptop card: Arrow Keys last: \(texts(laptopPhone))")
 check(laptopPhone.rows.last?.spoken == "Arrow Keys, in Settings, adds the arrow keys to this row.", "the arrows read as words")
 check(texts(words(.laptop, F, device: "iPhone", features: with { $0.arrowKeys = true })).last == K4on

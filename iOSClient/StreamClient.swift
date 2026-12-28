@@ -5185,11 +5185,11 @@ final class StreamClient: ObservableObject {
     func requestMenuBarExtra(_ action: MenuBarExtraRequest.Action,
                              finish: @escaping (MenuBarExtraReply.Content) -> Void) {
         guard connected, hostHasMenuBarExtras else {
-            finish(.unavailable("This Mac does not offer Menu Bar access."))
+            finish(.unavailable(String(localized: "This Mac does not offer Menu Bar access.")))
             return
         }
         guard menuBarRequest == nil else {
-            finish(.unavailable("A menu bar request is already in progress."))
+            finish(.unavailable(String(localized: "A menu bar request is already in progress.")))
             return
         }
         switch action {
@@ -5203,7 +5203,7 @@ final class StreamClient: ObservableObject {
             try? await Task.sleep(for: .seconds(8))
             guard !Task.isCancelled else { return }
             self?.receiveMenuBarExtra(MenuBarExtraReply(token: request.token,
-                                                       content: .unavailable("The Mac did not answer. Try again.")))
+                                                       content: .unavailable(String(localized: "The Mac did not answer. Try again."))))
         }
         sendAfterInput(.menuBarExtraRequest, Wire.encode(request))
     }
@@ -5663,6 +5663,11 @@ final class StreamClient: ObservableObject {
     /// the Mac; the stream screen reads it with what streams (`active`): it acts only while a window
     /// does (`PhonePortraitLayout.largerPicture(switchOn:streaming:)`).
     static let largerPictureKey = "Sill.largerPicture"
+
+    /// This device's Keep Screen On (the Settings panel's This iPad group): on unless turned off. While
+    /// it is on and a stream screen shows, iOS's idle timer is off (`DeviceIdleTimer.keep`), so a stream only
+    /// watched never dims or locks. The device's own preference, never sent to the Mac.
+    static let keepScreenOnKey = "Sill.keepScreenOn"
 
     /// A three- or four-finger gesture a surface decided (TrackpadGestures, StrokeObserver), to the
     /// Mac as kind 28, which turns it into its own shortcut (docs/trackpad-gestures-plan.md §6.3):

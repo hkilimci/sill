@@ -243,6 +243,8 @@ struct TourFeatures: Equatable {
     var bringWindows: Bool? = nil
     /// This session may send files and photos to the Mac now (FilePolicy.deviceOffers: `.yes` or `.busy`).
     var files = false
+    /// Portrait Trackpad (Settings, Touch and Trackpad): off, the upright screen has the key row and no trackpad.
+    var portraitTrackpad = true
 }
 
 struct TourCopy: Equatable {
@@ -799,6 +801,8 @@ enum TourPolicy {
                         row("cursorarrow.click.2", [strong("Tap with two fingers"), plain(" on the trackpad to right-click.")]),
                         row("hand.draw", [strong("Touch and hold"), plain(" the trackpad, "), strong("then drag"), plain(", to move a window or select text.")])]
             }
+            // With Portrait Trackpad off, the key row's row alone.
+            if !features.portraitTrackpad { rows = Array(rows.prefix(1)) }
             // An iPhone's key row (PhoneKeyRow): Arrow Keys, where the card lights it.
             if layout == .phone, let on = features.arrowKeys {
                 rows.append(arrowKeysRow(on: on, voiceOver: voiceOver, in: String(localized: "this row")))
@@ -808,6 +812,11 @@ enum TourPolicy {
             switch layout {
             case .landscape, .portrait: hint = String(localized: "Below the bar: the row of keys, then the trackpad.")
             case .phone: hint = thumbnails ? String(localized: "Under the windows: the row of keys, then the trackpad.") : String(localized: "Under the buttons: the row of keys, then the trackpad.")
+            }
+            if !features.portraitTrackpad {
+                let keysHint = layout != .phone ? String(localized: "Below the bar: the row of keys.")
+                    : thumbnails ? String(localized: "Under the windows: the row of keys.") : String(localized: "Under the buttons: the row of keys.")
+                return TourCopy(title: String(localized: "Keys"), subtitle: nil, rows: rows, hint: keysHint)
             }
             return TourCopy(title: String(localized: "Keys and Trackpad"), subtitle: firstOfRun ? subtitle : nil, rows: rows, hint: hint)
         case .whatsNew:

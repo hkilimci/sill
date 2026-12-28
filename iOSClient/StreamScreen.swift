@@ -150,6 +150,15 @@ final class DeviceIdleTimer {
     /// auto-lock is held off its timer looks again when the hold would end; while it is not, now.
     func used() { if !holding { update() } }
 
+    /// The stream screens on screen, in any of Sill's windows, with Keep Screen On (`StreamClient.keepScreenOnKey`): while one is,
+    /// auto-lock is held off with no end, used or not. A screen that goes away gives its claim back.
+    private var kept = Set<UUID>()
+    func keep(_ id: UUID, on: Bool) {
+        guard kept.contains(id) != on else { return }
+        if on { kept.insert(id) } else { kept.remove(id) }
+        update()
+    }
+
     /// Lists the windows afresh and applies DeviceIdlePolicy.
     func update() {
         let now = ProcessInfo.processInfo.systemUptime
@@ -176,13 +185,15 @@ final class DeviceIdleTimer {
             RunLoop.main.add(timer, forMode: .common)
             recheck = timer
         }
-        let hold = ends != nil
+        let hold = ends != nil || !kept.isEmpty
         guard hold != holding || UIApplication.shared.isIdleTimerDisabled != hold else { return }
         holding = hold
         UIApplication.shared.isIdleTimerDisabled = hold
         #if DEBUG
         if let ends {
             print("idle: auto-lock held off while a window streams, \(Int((ends - now).rounded())) s more without use")
+        } else if hold {
+            print("idle: auto-lock held off by Keep Screen On")
         } else {
             print("idle: auto-lock is the device's own again")
         }
@@ -220,12 +231,13 @@ struct StreamScreen: View {
     /// Hold to Lock Modifiers (Settings › This iPad › Keys; ModifierLock.switchKey): turned off, every lock
     /// is let go (ModifierLock.switchedOff).
     @AppStorage(ModifierLock.switchKey) private var holdToLock = ModifierLock.defaultOn
+    /// Portrait Trackpad (Settings, Touch): off, the upright layout gives the trackpad's room to the picture.
+    @AppStorage(PortraitStreamScreen.trackpadKey) private var portraitTrackpad = true
     /// The bar's Keyboard button drives the overlay's first responder through this.
     @State private var overlay = InputOverlayProxy()
-    /// The Aa control's text scale, device points per Mac point; nil means the Mac window has never
-    /// been asked to fit (the control shows 1× for it). Up here, like `latched`, so it survives
-    /// rotation and both layouts share it.
-    @State private var textScale: Double? = nil
+    /// The Aa control's text scale, device points per Mac point; Off (nil) leaves the Mac window at its own size where that
+    /// is offered. Up here, like `latched`, so it survives rotation and both layouts share it.
+    @State private var textScale: Double? = TextScale.defaultScale
     /// The Aa slider is unfolded (finger down): the bars fade their other buttons meanwhile.
     @State private var scaleOpen = false
     /// Hide Aa When It Can’t Be Used (AaButton; Settings, Look): on unless turned off, this device's own.
@@ -260,6 +272,9 @@ struct StreamScreen: View {
     /// The DEBUG harness's stand-in for the camera (the simulator has none); nil on a device.
     private var scannerOverride: CodeScanner.Mode? = nil
     @Environment(\.scenePhase) private var scenePhase
+    /// Keep Screen On (the Settings panel's This iPad group), and this screen's claim on it.
+    @AppStorage(StreamClient.keepScreenOnKey) private var keepScreenOn = true
+    @State private var awakeID = UUID()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The stream panel's size in points, as the layout on screen reports it; not one on its way out (PanelSizes).
     @State private var panels = PanelSizes<DuoLayout>()
@@ -410,9 +425,9 @@ struct StreamScreen: View {
 
     #if DEBUG
     /// DEBUG only, for the layout harness: start on a given state so a posture can be photographed
-    /// with the drawer already open. `StreamScreen(client:)` still means exactly what it did.
+    /// with the drawer already open. The normal screen uses the same starting scale in both builds.
     init(client: StreamClient, drawerOpen: Bool = false, keyboardShown: Bool = false,
-         scaleOpen: Bool = false, textScale: Double? = nil, settingsOpen: Bool = false,
+         scaleOpen: Bool = false, textScale: Double? = TextScale.defaultScale, settingsOpen: Bool = false,
          pairingOverlay: Bool = false, scannerOverride: CodeScanner.Mode? = nil) {
         self.client = client
         _drawerOpen = State(initialValue: drawerOpen)
@@ -554,7 +569,7 @@ struct StreamScreen: View {
                 // The pointer sprite follows the layout and touch mode: the trackpad's arrow shows in
                 // the laptop layout (unless full screen hides the trackpad), when Trackpad mode is chosen (#178) or while
                 // the touch controller has its trackpad, and a rotation or mode change re-renders it at once; the Mac's arrow stays.
-                .onChange(of: TouchMode.showsPointer(isPortrait: DuoLayout.of(geo.size).isPortrait && !hidden,
+                .onChange(of: TouchMode.showsPointer(isPortrait: DuoLayout.of(geo.size).isPortrait && portraitTrackpad && !hidden,
                                                      mode: TouchMode.stored(touchModeRaw),
                                                      controllerTrackpad: controllerTrackpad && TouchPadDebug.shows(client.touchPadShown)), initial: true) { _, show in
                     client.setPointerLayout(portrait: show)
@@ -697,7 +712,10 @@ struct StreamScreen: View {
                     TourOverlay(run: run, copy: copy,
                                 layout: layout, targets: tourTargets,
                                 thumbnails: largerKeyboard == nil,
-                                room: largerKeyboard.map { PhonePortraitLayout(size: geo.size, keyboard: $0).picture },
+                                room: largerKeyboard.map {
+                                    PhonePortraitLayout(size: geo.size, keyboard: $0,
+                                                        trackpadVisible: portraitTrackpad || TouchPadDebug.shows(client.touchPadShown)).picture
+                                },
                                 screen: geo.size, bottomInset: geo.safeAreaInsets.bottom, cover: cover, side: side,
                                 next: tourNext, skip: tourSkip, openSettings: tourOpenSettings)
                         .transition(.opacity.lettingGo)
@@ -846,12 +864,17 @@ struct StreamScreen: View {
             // A fresh connection starts on the Desktop (the client asks for it as soon as the host
             // reports nothing streaming), so the drawer stays closed until the user opens it.
             sendViewport()
+            DeviceIdleTimer.shared.keep(awakeID, on: keepScreenOn)
             // A link that came in before this connection did waits here now.
             if client.pendingLink != nil { openLinkOverlay() }
             #if DEBUG
             runLaunchArguments()
             #endif
         }
+    }
+
+    var body: some View {
+        streamContent
         // Trackpad mode lies over the picture, so no pinch could undo a zoom made before it (#178).
         .onChange(of: touchModeRaw) { _, _ in zoom.reset(); client.nativeTouchChanged() }
         // Nor in Native Touch, where a pinch is the Mac's: the whole picture as the Mac's touchscreen comes.
@@ -964,7 +987,10 @@ struct StreamScreen: View {
                 UIApplication.shared.applicationSupportsShakeToEdit = true
                 shakeToUndoTurnedOff = false
             }
+            DeviceIdleTimer.shared.keep(awakeID, on: false)
         }
+        // Keep Screen On: iOS's idle timer off while this stream screen shows and the switch is on.
+        .onChange(of: keepScreenOn, initial: true) { _, on in DeviceIdleTimer.shared.keep(awakeID, on: on) }
     }
 
     // MARK: The link's line
@@ -1821,7 +1847,8 @@ struct StreamScreen: View {
         case .closedUpright:
             guard let cover else { return (nil, nil, nil) }
             let rows = PhonePortraitLayout(size: CGSize(width: geo.size.width + cover.width, height: geo.size.height),
-                                           keyboard: largerKeyboard, column: cover)
+                                           keyboard: largerKeyboard, column: cover,
+                                           trackpadVisible: portraitTrackpad || TouchPadDebug.shows(client.touchPadShown))
             return (nil, top + rows.picture.maxY, nil)
         default:
             return (nil, nil, top + PhonePortraitLayout(size: geo.size, keyboard: largerKeyboard).picture.minY)
@@ -2398,7 +2425,8 @@ struct StreamScreen: View {
                             appIcon: AppIconPicker.offered,
                             virtualDesktopApps: client.settings.displayed?.virtualDesktopApps,
                             bringWindows: DesktopPick.offered(host: client.hostDesktopPick) ? client.bringsToDesktop : nil,
-                            files: client.filesOffering == .yes || client.filesOffering == .busy)
+                            files: client.filesOffering == .yes || client.filesOffering == .busy,
+                            portraitTrackpad: portraitTrackpad)
     }
 
     #if DEBUG
@@ -2822,6 +2850,7 @@ struct StreamScreen: View {
                              linkLine: streamLine,
                              linkLineLines: streamLineLines,
                              largerKeyboard: largerKeyboard,
+                             trackpadVisible: portraitTrackpad,
                              cover: cover?.0, coverScreen: cover?.1 ?? 0,
                              zoom: zoom,
                              hidden: hidden, room: room, aaInBar: aaInBar, preview: preview, tour: tour != nil,
@@ -4324,7 +4353,7 @@ struct AppDrawer: View {
 
     private var menuBarEntry: some View {
         VStack(alignment: .leading, spacing: 6) {
-            DrawerRow(height: 46, highlighted: false, title: "Menu Bar", trailing: nil, action: {
+            DrawerRow(height: 46, highlighted: false, title: String(localized: "Menu Bar"), trailing: nil, action: {
                 searchFocused = false
                 menuBarOpen = true
             }) {
@@ -4633,7 +4662,7 @@ private struct MenuBarExtrasPanel: View {
                 }
                 .accessibilityLabel("Back")
                 .disabled(waiting)
-                Text(pages.last?.title ?? "Menu Bar")
+                Text(pages.last?.title ?? String(localized: "Menu Bar"))
                     .font(.headline)
                     .foregroundStyle(Palette.text)
                 Spacer()
@@ -4713,7 +4742,7 @@ private struct MenuBarExtrasPanel: View {
     }
 
     private func loadList() {
-        load(.list, title: "Menu Bar", root: nil)
+        load(.list, title: String(localized: "Menu Bar"), root: nil)
     }
 
     private func load(_ action: MenuBarExtraRequest.Action, title: String, root: MenuBarExtra?) {
