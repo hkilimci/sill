@@ -201,6 +201,8 @@ public struct WindowList: Codable {
     /// device's Wake Mac (WakeOnLAN.swift in the iOS app). In its first list alone; left out for every other device, over
     /// Remote Access, by a synthetic host and by every host before. Set after the initializer, as `keyRepeat`.
     public var wakeOnLANAddress: String?
+    /// The host can serve the Mac's right-hand menu bar items on demand.
+    public var menuBarExtras: Bool?
     /// This Mac shows nothing of itself to devices (the host's LockPolicy, docs/locked-mac-plan.md): its
     /// screen is locked, or another user, the login window or nobody is on its console. True, with no
     /// windows and no `clipboard` in the list, while the host streams a placeholder (a black frame) and

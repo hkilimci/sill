@@ -247,6 +247,8 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   `AppDates.swift` — `AppDatesAsk` and `AppDates` (kind 63, both ways: when the Mac's apps
   were last used or last updated, asked for by an open Apps list sorted by it;
   `Tests/checks/apps-list`, `Tests/checks/compatibility`).
+  `MenuBarExtras.swift` — `MenuBarExtraRequest` and `MenuBarExtraReply` (kinds 52 and 53:
+  the Mac's menu bar items, asked for and answered; `Tests/checks/protocol`).
   `DictatedBreaks.swift` — `DictatedBreak` (kind 56, both ways: a device's ask
   after a dictated line break's ⇧Return, the Mac's answer with its number for that
   field when ⇧Return is a new line there, and a correction across such a break,
@@ -450,7 +452,8 @@ Below, "this file" means CLAUDE.md, and "Build and run below" means docs/BUILD-A
   with Apple's frameworks; `MacKeyWindows`, the window keys' talk with an app; `RecordedMacKeys`, every test host's, which does
   nothing), `MacSound` (Core Audio on its own queue, with an end to every wait),
   `CommandRun` (Apple's `shortcuts` command run to its end or stopped);
-  `Tests/checks/mac-keys`, `Scripts/mac-keys-check`), `InstalledApps`
+  `Tests/checks/mac-keys`, `Scripts/mac-keys-check`), `MenuBarExtraReader` (kinds 52 and 53: the running apps'
+  menu bar items read, and one's command pressed, through Accessibility), `InstalledApps`
   (where those are found: each applications folder and the folders inside it,
   at any depth (#135's), never inside a bundle, another package or a
   framework, and never walking into a link or a Finder alias inside a scanned
