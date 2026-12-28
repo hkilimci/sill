@@ -19,6 +19,14 @@ Bar and Keys sets it up. Sill for Mac's words are upstream's too ("iPhone or iPa
 - The tour's keys card has the key row alone while Portrait Trackpad is off.
 - `clients/core`'s message samples know kinds 66 and 67. The Android client itself has neither.
 
-**Verified.** VERIFIED_PLACEHOLDER
+**Found by the checks after the merge.** Menu Bar met three of upstream's newer rules, none of them a conflict git shows:
+- Sill is never asked about itself (2026-12-27-sill-never-itself.md). Listing the menu bar items asked every running app, Sill
+  among them. `MenuBarExtraReader` goes through `AppElement` and `OwnApp` now; Sill's own item is not listed.
+- A Menu Bar request that does not decode is counted (`LostInputs`, undecodable).
+- display-wake counts 54 kinds: both sides had raised it to 52.
+
+**Verified.** `Tests/checks/run-all.sh`: 238 of 240 checks pass, those the finds above touched run again after their fix.
+`device-files` and `device-keys` fail on this Mac, as they do on upstream main without this branch. The mutants of `own-app`
+(37 of 37) are caught. The Swift files parse.
 
 **Not verified.** Nothing was built: neither app of Swift's, nor Android's, nor its tests (asked for so). Nothing ran on a device.

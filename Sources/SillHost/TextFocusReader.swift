@@ -107,8 +107,8 @@ final class TextFocusReader: @unchecked Sendable {
         return nil
     }
 
-    /// The windows on screen and whose they are: a click's look alone reads them.
-    private static func onScreen() -> [(pid: pid_t, frame: CGRect)] {
+    /// The windows on screen and whose they are: a click's look reads them, and MenuBarExtraReader's before its click.
+    static func onScreen() -> [(pid: pid_t, frame: CGRect)] {
         (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []).compactMap { info in
             guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, let b = info[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: b as CFDictionary) else { return nil }

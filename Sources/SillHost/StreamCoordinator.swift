@@ -3346,7 +3346,7 @@ package final class StreamCoordinator {
             gestureChords.forget()
             menus.press(r, from: connection, who: deviceName(connection))
         case .menuBarExtraRequest:
-            guard let request = Wire.decode(MenuBarExtraRequest.self, from: message.payload) else { return }
+            guard let request = Wire.decode(MenuBarExtraRequest.self, from: message.payload) else { LostInputs.count(.undecodable, from: sender); return }
             let answer = await menuBarAnswer(request.action, from: sender)
             if routes[sender] != nil, !revoked.contains(sender) {
                 sendMenuBarReply(request, lockReading.locked ? .unavailable(LockPolicy.menuNote) : answer, to: connection)

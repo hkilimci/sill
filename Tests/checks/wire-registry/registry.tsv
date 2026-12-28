@@ -741,6 +741,7 @@ key	Sill.holdToLockModifiers	HostSettingsPanel.swift, KeyChords.swift, PortraitS
 key	Sill.iOSExits	LastCloseKeeper.swift	claimed	#674 cellular-close	
 key	Sill.iconMenuKnocked	IconMenuDoor.swift	claimed	#707 home-quick-actions	
 key	Sill.keepInBackground	BackgroundStay.swift, HostSettingsPanel.swift	main	main	
+key	Sill.keepScreenOn	whether the device stays awake while connected	claimed	the fork, merge/upstream-main-2	left alone
 key	Sill.keyRow.	KeyRowStore: a key row of one's own, .phone and .halves	claimed	#762 key-row-customize	left alone
 key	Sill.keyRowTapped	KeyRowHint: a key of the editor was tapped once	claimed	#762 key-row-customize	left alone
 key	Sill.keyboardHints	InputOverlay.swift	0.6.1	main	
@@ -765,6 +766,7 @@ key	Sill.photosAutoSave	HostSettingsPanel.swift, StreamClient+Files.swift	0.7.0	
 key	Sill.pictureInPicture	HostSettingsPanel.swift, StreamClient.swift	0.6.2	main	
 key	Sill.pictureSmoothing	HostSettingsPanel.swift, PictureSmoothing.swift	main	main	
 key	Sill.pinchZoomsMac	HostSettingsPanel.swift, PinchRouting.swift, StreamScreen.swift	0.7.0	main	
+key	Sill.portraitTrackpad	whether the portrait screen has its trackpad	claimed	the fork, merge/upstream-main-2	left alone
 key	Sill.protectLater	DeviceFiles.swift	claimed	#725 live-activities	
 key	Sill.quantumKeyNote	DeviceQuantumIdentity.swift	claimed	#666 pqc-identity	
 key	Sill.recordSound	HostSettingsPanel.swift, StreamClient+Recording.swift	0.7.0	main	

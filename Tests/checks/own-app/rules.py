@@ -12,7 +12,13 @@ makers = sorted(f for f, t in host.items() if "AXUIElementCreateApplication" in 
 rule(makers == ["AppElement.swift"] and host["AppElement.swift"].count("AXUIElementCreateApplication") == 1
      and "OwnApp.element(pid, AXUIElementCreateApplication)" in host["AppElement.swift"], f"an app's element is made by AppElement.of alone, which asks OwnApp first: {makers}")
 wide = sorted(f for f, t in host.items() if "AXUIElementCreateSystemWide" in t)
-rule(wide == ["EmptyMenuBar.swift", "TextFocusReader.swift"], f"the system-wide element is TextFocusReader's and EmptyMenuBar's alone: {wide}")
+rule(wide == ["EmptyMenuBar.swift", "MenuBarExtraReader.swift", "TextFocusReader.swift"], f"the system-wide element is TextFocusReader's, EmptyMenuBar's and MenuBarExtraReader's alone: {wide}")
+extras = host["MenuBarExtraReader.swift"]
+click = part(extras, "func clickPoint(", "\n    }\n")
+rule("OwnApp.asksWhatLies(at: point, windows: TextFocusReader.onScreen()) else { return nil }" in click and extras.count("AXUIElementCreateSystemWide()") == 1
+     and click.index("asksWhatLies") < click.index("AXUIElementCreateSystemWide()"), "MenuBarExtraReader's, never where a window of Sill's own is")
+rule("guard !AppElement.isOwn(element) else { return nil }" in part(extras, "static func value(", "\n    }\n") and extras.count("AXUIElementCopyAttributeValue") == 1,
+     "MenuBarExtraReader asks nothing of an element of Sill's own")
 bar = host["EmptyMenuBar.swift"]
 rule("where !(OwnApp.asksWhatLies(at: probe, windows: windows) && isBar(probe))" in bar and bar.count("isBar(probe)") == 1 and "guard let app = AppElement.of(pid, timeout: timeout) else { return [] }" in bar,
      "EmptyMenuBar's, never with Sill in front or where a window of its own is")

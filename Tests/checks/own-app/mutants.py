@@ -5,7 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 O, I = "Sources/SillHost/OwnApp.swift", "Sources/StreamProtocol/SillItself.swift"
 E, F, C, W, K = (f"Sources/SillHost/{n}.swift" for n in ("AppElement", "TextFocusReader", "StreamCoordinator", "WindowCatalog", "TextFocusWatcher"))
-Y = "Sources/SillHost/EmptyMenuBar.swift"
+Y, X = "Sources/SillHost/EmptyMenuBar.swift", "Sources/SillHost/MenuBarExtraReader.swift"
 Z, M, P = "Sources/SillHost/WindowSizer.swift", "Sources/SillHost/MenuReader.swift", "Sources/SillMenuBar/FilePanels.swift"
 MUTANTS = [
     ("another app's name", I, '"me.saffer.sill.mac"', '"me.saffer.sill"'),
@@ -34,6 +34,9 @@ MUTANTS = [
     ("R: what lies there asked at once", F, "OwnApp.asksWhatLies(at: point, windows: Self.onScreen()) ? [system, app] : [app]", "[system, app]"),
     ("R: the menu bar asked over Sill's window", Y, "OwnApp.asksWhatLies(at: probe, windows: windows) && isBar(probe)", "isBar(probe)"),
     ("R: Sill's own menus read", Y, "guard let app = AppElement.of(pid, timeout: timeout) else { return [] }", "let app = AXUIElementCreateApplication(pid)"),
+    ("R: Sill's own menu bar item asked for", X, "guard let element = AppElement.of(app.pid, timeout: Self.timeout) else { continue }", "let element = AXUIElementCreateApplication(app.pid)"),
+    ("R: a menu bar item clicked under Sill's window", X, ", OwnApp.asksWhatLies(at: point, windows: TextFocusReader.onScreen()) else", " else"),
+    ("R: Sill's own item asked on", X, "        guard !AppElement.isOwn(element) else { return nil }\n", ""),
     ("R: Sill's key window not said", K, "ownKey: NSApp?.keyWindow != nil", "ownKey: false"),
     ("R: Sill opened for a device", C, "            if await refusesItself(req.bundleID, brings: false, asker: ObjectIdentifier(connection)) { return }\n", ""),
     ("R: Sill brought for a device", C, "            if let app = req.app, await refusesItself(app, brings: true, asker: ObjectIdentifier(connection)) { return }\n", ""),

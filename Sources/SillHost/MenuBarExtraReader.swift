@@ -27,6 +27,8 @@ final class MenuBarExtraReader: @unchecked Sendable {
     }
 
     private let queue = DispatchQueue(label: "sill.menu-bar-extras", qos: .userInitiated)
+    /// How long one question to another app may take.
+    private static let timeout: Float = 0.15
 
     func extras(_ apps: [App], gate: LockGate) async -> [Extra]? {
         await perform {
@@ -52,8 +54,7 @@ final class MenuBarExtraReader: @unchecked Sendable {
                 extras.append((position, Extra(info: info, target: Target(element: item, title: nil, role: role))))
             }
             // Newer systems can expose the visible items through MenuBarAgent rather than their apps.
-            if let agent = apps.first(where: { $0.bundleID == "com.apple.MenuBarAgent" }) {
-                let element = AXUIElementCreateApplication(agent.pid)
+            if let agent = apps.first(where: { $0.bundleID == "com.apple.MenuBarAgent" }), let element = AppElement.of(agent.pid, timeout: Self.timeout) {
                 let windows = Self.value(element, kAXWindowsAttribute) as? [AXUIElement] ?? []
                 for window in windows.prefix(8) {
                     var level = Array(Self.children(window).prefix(64))
@@ -74,7 +75,8 @@ final class MenuBarExtraReader: @unchecked Sendable {
             for app in apps.prefix(160) {
                 guard !gate.locked else { return nil }
                 guard ProcessInfo.processInfo.systemUptime < until, extras.count < 64 else { break }
-                let element = AXUIElementCreateApplication(app.pid)
+                // Nil for Sill itself: its own item is never listed (OwnApp).
+                guard let element = AppElement.of(app.pid, timeout: Self.timeout) else { continue }
                 guard let bar = Self.element(Self.value(element, kAXExtrasMenuBarAttribute)) else { continue }
                 for item in Self.children(bar).prefix(16) {
                     guard ProcessInfo.processInfo.systemUptime < until else { break }
@@ -125,9 +127,10 @@ final class MenuBarExtraReader: @unchecked Sendable {
             var size = CGSize.zero
             guard AXValueGetValue(raw as! AXValue, .cgSize, &size), size.width > 0, size.height > 0 else { return nil }
             let point = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
-            guard point.x.isFinite, point.y.isFinite else { return nil }
+            // Not where a window of Sill's own is: the question could come to Sill then (OwnApp).
+            guard point.x.isFinite, point.y.isFinite, OwnApp.asksWhatLies(at: point, windows: TextFocusReader.onScreen()) else { return nil }
             let system = AXUIElementCreateSystemWide()
-            AXUIElementSetMessagingTimeout(system, 0.15)
+            AXUIElementSetMessagingTimeout(system, Self.timeout)
             var hit: AXUIElement?
             guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success else { return nil }
             for _ in 0..<4 {
@@ -190,7 +193,9 @@ final class MenuBarExtraReader: @unchecked Sendable {
     }
 
     private static func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
-        AXUIElementSetMessagingTimeout(element, 0.15)
+        // An element of Sill's own, such as its item in MenuBarAgent's list, is asked nothing.
+        guard !AppElement.isOwn(element) else { return nil }
+        AXUIElementSetMessagingTimeout(element, timeout)
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
     }
