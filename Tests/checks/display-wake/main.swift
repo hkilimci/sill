@@ -133,7 +133,7 @@ for raw in 0...255 {
 // and a device that only turns its Touch Mode (`on`) wakes nothing.
 // 66, the post-quantum identity's proof (branch pqc-identity): not one, each side sends it by itself once a connection.
 // 52, the Mac's menu bar items (#486): a person, as a menu item chosen (25) is. 53 is the Mac's answer, never a device's.
-eq(kinds, 52, "every kind there is decided (a new kind: say here whether it is a person at the device)")
+eq(kinds, 54, "every kind there is decided (a new kind: say here whether it is a person at the device)")
 for (raw, what) in [(6, "a pick, the device's own Desktop request among them"), (9, "the viewport"), (17, "a settings change"),
                     (21, "show your pairing code"), (27, "a menu fetched"), (32, "the clipboard"),
                     (43, "the Mac's sound, which only a host sends"), (44, "a keyframe request"),
