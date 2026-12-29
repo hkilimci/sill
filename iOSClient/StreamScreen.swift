@@ -483,7 +483,7 @@ struct StreamScreen: View {
     }
     #endif
 
-    var body: some View {
+    private var streamContent: some View {
         // Which layout, and at which size — see `DuoLayout` for the thresholds and the Duo posture
         // behind each one.
         GeometryReader { geo in
