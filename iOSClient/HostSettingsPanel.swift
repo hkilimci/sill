@@ -80,6 +80,17 @@ struct HostSettingsPanel: View {
     /// The row it opens at, on its menu's page (StreamScreen's `openSettings(at:)`); nil: the first screen, as ever.
     var startRow: SettingsMenus.Row? = nil
     @State private var startRowSeen = false
+    /// The offer of the Settings Tour stands at the top of the first screen, decided as Settings opened (StreamScreen,
+    /// SettingsTourPolicy.offers), until Not Now, Show Me or Done.
+    var offersTour = false
+    @State private var offerGone = false
+    private var offerShows: Bool { offersTour && !offerGone }
+    /// The Settings Tour on screen (SettingsTourPolicy, SettingsTourOverlay): its cards, where the rows it lights stand, each card's
+    /// turn to be scrolled to, and the pages it has been on, which keep the room under their rows until they are left.
+    @State private var tourRun: SettingsTourRun?
+    @State private var tourFrames: [SettingsTourTarget: CGRect] = [:]
+    @State private var tourTurn = 0
+    @State private var tourPages: Set<SettingsMenus.Page> = []
 
     /// Full Screen's row: whether a hide can start now (FullScreenPolicy.hideAllowed, the panel itself not
     /// counted), whether Sill's window covers the screen (FullScreenPolicy.offered: the footnote says why the
@@ -229,6 +240,8 @@ struct HostSettingsPanel: View {
     /// This device's Keyboard for Text Fields (TextFieldKeyboard): off unless turned on, read by the stream screen at each
     /// tap; a change tells the Mac to go on looking or to stop.
     @AppStorage(TextFieldKeyboard.key) private var textFieldKeyboard = TextFieldKeyboard.defaultOn
+    /// This device's Autocorrect and Suggestions (SystemSuggestions): off unless turned on.
+    @AppStorage(SystemSuggestions.key) private var systemSuggestions = SystemSuggestions.defaultOn
     /// This iPhone's Hide Thumbnails While Typing (PhoneKeyboardLift.switchKey): off unless turned on, read by
     /// the stream screen held upright while the keyboard is up, never sent; offered on an iPhone alone.
     @AppStorage(PhoneKeyboardLift.switchKey) private var hideThumbnailsWhileTyping = PhoneKeyboardLift.defaultOn
@@ -258,6 +271,9 @@ struct HostSettingsPanel: View {
     @State private var rowsRoom = RowsRoom()
     /// The keyboard's top edge in the window, while there is one: the pane is laid out under it (StreamScreen ignores its room).
     @State private var keyboardTop: CGFloat?
+    /// Laptop Keyboard's keys over a field of the pane (OwnField), which end the rows as iOS's keyboard does: whichever is up.
+    @ObservedObject private var ownFields = OwnFieldBoard.shared
+    private var keysTop: CGFloat? { ownFields.top ?? keyboardTop }
     /// The setting a menu was opened at, from its row in Favorites: scrolled to and lit for a moment.
     @State private var landing: Landing?
     private struct Landing: Equatable {
@@ -274,6 +290,8 @@ struct HostSettingsPanel: View {
     @State private var sought = ""
     @FocusState private var seeking: Bool
     @State private var soughtKept = SettingsSearchKept()
+    /// The same through a turn or a fold, which makes the field anew.
+    @State private var searchKeyboard = SettingsSearch.Keyboard()
     @State private var foundPlace = SettingsPlaceKeeper()
     /// Its results stand where the list does.
     private var finds: Bool { !SettingsSearch.words(sought).isEmpty }
@@ -308,6 +326,9 @@ struct HostSettingsPanel: View {
     /// switches of that group turn too (`rowSwitch`). DEBUG `-SillKeyRowEditor <words>` opens it at once, for a photo.
     @State private var keyRowShown = HostSettingsPanel.keyRowAtStart
     @ObservedObject private var keyRows = KeyRowStore.shared
+    /// The Tip Jar (TipStore; docs/tip-jar-plan.md): whether its row shows, and its page over the pane.
+    @ObservedObject private var tipStore = TipStore.shared
+    @State private var tipsShown = HostSettingsPanel.tipsAtStart
     /// Files from the Mac (docs/files-plan.md §9): Ask Before Receiving Files, on unless turned off; Save Photos and
     /// Videos to Photos, off unless turned on (it asks for add-only access as it goes on). Read by StreamClient+Files.
     @AppStorage(StreamClient.askBeforeReceivingKey) private var askBeforeReceiving = true
@@ -354,7 +375,10 @@ struct HostSettingsPanel: View {
         #endif
     }
 
-    private var mac: String { client.macName.isEmpty ? String(localized: "the Mac") : client.macName }
+    private var mac: String { macInWords ?? (client.macName.isEmpty ? String(localized: "the Mac") : client.macName) }
+    /// The Mac's name as the search's words have it, with its marks (SettingsSearch.naming), in the copy of this panel that `entries`
+    /// asks for them; nil in the one that is drawn.
+    var macInWords: String? = nil
     /// DEBUG `-SillSettingsEnd 1`: the rows start scrolled to their end, so a photo of a short
     /// screen shows the last groups (Direct Wireless, Away from home, This iPad, Take the Tour, the version);
     /// in the book pose's columns each part at its end (the Mac's at Away from home, this device's at the version).
@@ -386,6 +410,16 @@ struct HostSettingsPanel: View {
     private static var keyRowAtStart: Bool {
         #if DEBUG
         UserDefaults.standard.string(forKey: "SillKeyRowEditor") != nil
+        #else
+        false
+        #endif
+    }
+
+    /// DEBUG `-SillTips <state>`: the Tip Jar's page open at that state as the pane appears, with made-up products (TipMock);
+    /// never in Release.
+    private static var tipsAtStart: Bool {
+        #if DEBUG
+        TipStore.shared.mock?.opensPage == true
         #else
         false
         #endif
@@ -449,14 +483,15 @@ struct HostSettingsPanel: View {
             let layout = SettingsPane.Layout(size: size, topInset: geo.safeAreaInsets.top, bottomInset: bottomInset,
                                              leadingInset: geo.safeAreaInsets.leading, trailingInset: geo.safeAreaInsets.trailing,
                                              fold: fold, rightToLeft: layoutDirection == .rightToLeft)
-            // Read as this layout is made, before a field that goes with the last one has lost the keyboard.
-            let typing = seeking
             // Across the whole width, the insets beside the stream screen too: taken here, where nothing moves, so no width
             // inside follows where a page is.
             pages(layout)
-                .accessibilityHidden(addingFavorites && layout.arrangement != .twoColumns)
+                .environment(\.settingsTourLights, tourRun.map { SettingsTourPolicy.targets($0.at, tourFacts) } ?? [])
+                .allowsHitTesting(tourRun == nil)
+                .accessibilityHidden(tourRun != nil || addingFavorites && layout.arrangement != .twoColumns)
                 .overlay(alignment: .topLeading) { adder(layout, topInset: geo.safeAreaInsets.top) }
                 .ignoresSafeArea(edges: .horizontal)
+                .environment(\.settingsFoldBand, layout.arrangement == .oneColumn ? fold.horizontalBand : nil)
                 // A turn or a fold goes from one list to two pages at once: neither fades over the other.
                 .transaction(value: layout.arrangement) { $0.animation = nil }
                 .accessibilityHidden(showsConnection && layout.cardPlace(around: fold) != .page && connectionDetails != nil)
@@ -464,18 +499,30 @@ struct HostSettingsPanel: View {
                 // The search's field is another view there: it has the keyboard if the one before had it. Asked for once the old
                 // one is gone, and from false: asked for while it still reads true, nothing would change.
                 .onChange(of: layout.arrangement) {
-                    guard typing else { return }
+                    guard searchKeyboard.comesBack(at: ProcessInfo.processInfo.systemUptime) else { return }
+                    if layout.arrangement == .oneColumn { uncoverSearch() }
                     seeking = false
                     DispatchQueue.main.async { seeking = true }
                 }
+                .onChange(of: seeking) { _, has in
+                    searchKeyboard.changed(has, at: ProcessInfo.processInfo.systemUptime)
+                    #if DEBUG
+                    print("settings: the search \(has ? "has" : "does not have") the keyboard")
+                    #endif
+                }
                 // What a tapped badge says, over everything here.
                 .overlayPreferenceValue(BadgeWhy.Key.self, alignment: .topLeading) { AnyView(BadgeCardPlace(why: $0, layout: layout)) }
+                .onPreferenceChange(SettingsTourFrames.self) { tourFrames = $0 }
+                .overlay(alignment: .topLeading) { settingsTour(layout, fold) }
+                // Turned or folded with a card up: its rows are laid out anew, and scrolled to again.
+                .onChange(of: layout) { if tourRun != nil { DispatchQueue.main.async { tourTurn += 1 } } }
             #if DEBUG
             // The console's line for the photo gates: how the pane sits on this screen, at each change.
             .onChange(of: layout.description, initial: true) { _, line in print("settings: " + line) }
             .onChange(of: page, initial: true) { _, p in print("settings: page " + (p?.rawValue ?? "first")) }
             #endif
         }
+        .coordinateSpace(.named(SettingsFoldRest.pane))
         // The bars' colour over the whole screen: under the status bar and into the side insets too, as the
         // top bar's runs; the content keeps to the safe area.
         .background(Palette.bar.ignoresSafeArea())
@@ -499,6 +546,11 @@ struct HostSettingsPanel: View {
         }
         // Sponsors and Contributors' page, here once for the same reason.
         .sheet(isPresented: $thanksShown) { ThanksPage() }
+        .sheet(isPresented: $tipsShown) { TipJarPage(device: device) }
+        #if DEBUG
+        // What to try by hand in a test build (Trials), once here for the same reason. Never in Release.
+        .modifier(TrialsSheet(client: client))
+        #endif
         .sheet(isPresented: $photosPickerShown) {
             PhotosPickerSheet { results in
                 photosPickerShown = false
@@ -510,6 +562,7 @@ struct HostSettingsPanel: View {
             #if DEBUG
             Moves.step("rows made")
             #endif
+            tipStore.settingsOpened()       // the App Store's tips, if it has any here: the Tip Jar's row
             // Opened at a row: its menu's page at once, with no motion of its own under the pane's.
             if let startRow, page == nil, let its = SettingsMenus.page(of: startRow) {
                 var still = Transaction()
@@ -517,16 +570,22 @@ struct HostSettingsPanel: View {
                 withTransaction(still) { page = its }
             }
             headerFocus = page == nil ? .first : .page
+            if offersTour { SettingsTourStore.keep(.shown) }
+            #if DEBUG
+            if let topic = SettingsTourStore.harnessStart { startSettingsTour(at: topic) }
+            #endif
         }
         #if DEBUG
         .task { await SettingsHarness.run(harnessStep) }
         #endif
         // VoiceOver goes to the new page's title, and back to the menu it came from.
         .onChange(of: page) { old, new in
+            if let old, tourRun == nil { tourPages.remove(old) }
             if new != nil { showsConnection = false }       // beside the fold the first screen's rows can open one with the card there
             if old != nil { startRowSeen = true }          // the page left: opened again by hand, it starts where it was
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(SettingsPane.openSeconds))
+                if tourRun != nil { return }                // VoiceOver is on its card
                 if new != nil { headerFocus = .page } else if let old { headerFocus = .menu(old) } else { headerFocus = .first }
             }
         }
@@ -579,11 +638,11 @@ struct HostSettingsPanel: View {
             // The key row's editor needs the room of both: it comes over the two of them, and goes back to them.
             SettingsPager(page: keyRowPage, first: AnyView(book(l)), over: keyRowEditor(l),
                           width: l.span.width, fades: reduceMotion, motion: pageMotion, back: goBack, held: keyRowShown ? heldPull : nil,
-                          nests: true, moves: true)
+                          nests: true, covered: tourRun != nil, moves: true)
         } else {
             SettingsPager(page: page, first: AnyView(spanned(l, nil)), over: page.map { pageOver(l, $0) },
                           width: l.span.width, fades: reduceMotion, motion: pageMotion, back: goBack, held: heldPull,
-                          nests: page == .connection || page == .bar, covered: !deep.isEmpty || keyRowShown)
+                          nests: page == .connection || page == .bar, covered: !deep.isEmpty || keyRowShown || tourRun != nil)
         }
     }
 
@@ -605,7 +664,7 @@ struct HostSettingsPanel: View {
                                 SettingsBook.Page(id: leaf, x: l.stands(i - level), view: AnyView(leafPage(l, leaf, leads: i <= level, on: i == level)))
                             },
                             width: l.span.width, turn: l.turn, jump: jump, fades: reduceMotion, motion: pageMotion, held: keyRowShown ? nil : heldPull,
-                            covered: keyRowShown, back: goBack) { shows in
+                            covered: keyRowShown || tourRun != nil, back: goBack) { shows in
             AnyView(SettingsPageHeader(title: nil, way: SettingsMenus.back(leaves), hint: SettingsMenus.backHint(leaves), shows: shows, words: nil,
                                        focus: $headerFocus, back: goBack) { doneButton }
                 .headerRoom()
@@ -626,9 +685,12 @@ struct HostSettingsPanel: View {
             if leaf == .menus, finds {
                 results(l, column: column, scroll: scroll, page: page)
             } else {
-                rowsWithFoot(leaf == .first, footBottom: l.footBottom, bottom: l.bottom, column: column, scroll: scroll, page: page,
-                             screen: screen, systemEdges: l.systemEdgeEffectHidden) { rows(list) }
-                    .modifier(ClearOfKeyboard(top: leaf == .menus && seeking ? keyboardTop : nil))
+                rowsWithFoot(leaf == .first, footBottom: l.footBottom, bottom: l.bottom + tourRoom(leaf, l), column: column, scroll: scroll, page: page,
+                             screen: screen, systemEdges: l.systemEdgeEffectHidden) {
+                    if leaf == .first { tourOffer(l) }
+                    rows(list)
+                }
+                    .modifier(ClearOfKeyboard(top: leaf == .menus && seeking ? keysTop : ownFields.top))
             }
         }
         .frame(width: page.width, height: l.size.height)
@@ -696,8 +758,9 @@ struct HostSettingsPanel: View {
                 if foot, finds {
                     results(l, column: l.mac, scroll: l.macScroll, page: macPage)
                 } else {
-                    rowsWithFoot(foot, footBottom: l.footBottom, bottom: l.bottom, column: l.mac, scroll: l.macScroll, page: macPage,
+                    rowsWithFoot(foot, footBottom: l.footBottom, bottom: l.bottom + tourRoom(page.map { .page($0) } ?? .first, l), column: l.mac, scroll: l.macScroll, page: macPage,
                                  screen: screen, systemEdges: edges) {
+                        if foot { tourOffer(l) }
                         rows(content.mac)
                         rows(content.device)
                     }
@@ -760,20 +823,26 @@ struct HostSettingsPanel: View {
         // Favorites that come, go and change into Edit's rows move what is under them, too.
         let rows = VStack(alignment: .leading, spacing: 0) { content() }
             .animation(favoritesMotion, value: FavoritesSection.Look(shown: favoritesShown, editing: editingFavorites))
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsRoom.height = $0 + ScrollEdgeFade.height }
+            // The offer goes and the rows under it glide up to its place.
+            .animation(favoritesMotion, value: offerShows)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                // The offer went: where the rows fit without scrolling, Disconnect goes up with them.
+                withAnimation(offersTour && offerGone ? favoritesMotion : nil) { rowsRoom.height = height + ScrollEdgeFade.height }
+            }
         let x = column.minX - page.minX
         // While favorites are added the rows scroll whatever their height, no taller than they are, so the page can follow the
         // newest above the keyboard; Disconnect stays right under them.
         let scrolling = VStack(spacing: 0) {
             part(bottom: 0, column: column, scroll: scroll, page: page, screen: screen, systemEdges: systemEdges) { rows }
-                .modifier(ClearOfKeyboard(top: addingFavorites ? keyboardTop : nil))
-                .modifier(HugsRows(on: addingFavorites, room: rowsRoom))
+                .modifier(ClearOfKeyboard(top: addingFavorites ? keysTop : ownFields.top))
+                .modifier(HugsRows(on: addingFavorites || offersTour, room: rowsRoom))
             foot.inColumn(x: x, width: column.width).padding(.bottom, footBottom)
-            if addingFavorites { Spacer(minLength: 0) }
+            if addingFavorites || offersTour { Spacer(minLength: 0) }
         }
         // Rows that scrolled as Settings was closed are not made a second time to see whether they fit: making both is most of the
         // wait before an opening's first frame (docs/full-rate-plan.md, "Before the first frame").
-        if screen.place.start(screen.scrolling(scroll)).scrolls {
+        // Nor in an opening with the offer: the rows that scroll with it may fit without it, and stay the same view as it goes.
+        if offersTour || screen.place.start(screen.scrolling(scroll)).scrolls {
             scrolling
         } else {
             ViewThatFits(in: .vertical) {
@@ -831,6 +900,8 @@ struct HostSettingsPanel: View {
             .scrollBounceBehavior(.basedOnSize)
             .modifier(StartAnchor(atEnd: Self.startsAtEnd))
             .settingsStart(screen)
+            // Half open with the fold across them, the rows come to rest with it between two of them.
+            .modifier(SettingsFoldRest())
             .contentMargins([.leading, .bottom, .trailing], margins, for: .scrollContent)
             .modifier(SystemEdgeEffect(hidden: systemEdges))
             .modifier(ScrollEdgeFade())
@@ -846,16 +917,122 @@ struct HostSettingsPanel: View {
             // A menu opened at one of its settings, and the newest favorite, kept in sight as it is added.
             .onAppear { if let landing { reader.scrollTo(landing.place, anchor: Self.landingAnchor) } }
             .onChange(of: landing) { _, landing in if let landing { reader.scrollTo(landing.place, anchor: Self.landingAnchor) } }
+            // The Settings Tour's card: its rows near the top, at once, under the dim.
+            .onAppear { if let id = tourScroll { reader.scrollTo(id, anchor: Self.tourAnchor) } }
+            .onChange(of: tourTurn) { if let id = tourScroll { reader.scrollTo(id, anchor: Self.tourAnchor) } }
             .onChange(of: sought) { reader.scrollTo(SettingsFound.top, anchor: .top) }
             .onChange(of: favoritesAdded) { DispatchQueue.main.async { reader.scrollTo(FavoritesSection.foot) } }
             // And Add a Favorite whole over the keyboard as it comes up with the menu.
-            .onChange(of: keyboardTop) { _, top in
+            .onChange(of: keysTop) { _, top in
                 if addingFavorites, top != nil { DispatchQueue.main.async { reader.scrollTo(FavoritesSection.foot) } }
             }
             #if DEBUG
             .onChange(of: harnessScroll) { _, id in if let id { reader.scrollTo(id, anchor: .center) } }
             #endif
         }
+    }
+
+    // MARK: The Settings Tour (SettingsTourPolicy, SettingsTourOverlay; Noah, 2026-12-28)
+
+    /// The offer, first in the first screen's rows.
+    @ViewBuilder private func tourOffer(_ l: SettingsPane.Layout) -> some View {
+        if offerShows {
+            SettingsTourOffer(oneLine: SettingsTourPolicy.oneLine(height: l.size.height), notNow: {
+                client.noteAction()
+                offerGone = true
+                headerFocus = .first
+            }, showMe: { startSettingsTour() })
+            .transition(.opacity.lettingGo)
+        }
+    }
+
+    /// What its cards go by, now.
+    private var tourFacts: SettingsTourFacts {
+        // Where its row can be turned on: Face ID or Touch ID there and set up.
+        let unlock = UnlockPasswordStore.availability()
+        return SettingsTourFacts(here: here, mac: client.tourMac, unlockName: UnlockPolicy.Copy.unavailable(unlock, device: device) == nil ? unlock.method?.name : nil,
+                                 unlockOn: client.session?.macID.map(UnlockPasswordStore.isSaved) == true, laptopOn: laptopKeyboard, skipped: SettingsTourStore.skipped)
+    }
+
+    /// From Show Me, and from its row in About and Help: what else is open over the rows goes first.
+    private func startSettingsTour(at topic: SettingsTourTopic? = nil) {
+        guard tourRun == nil, let run = SettingsTourRun(SettingsTourPolicy.steps(tourFacts), at: topic) else { return }
+        client.noteAction()
+        SettingsTourStore.keep(.started)
+        leaveFavorites()
+        sought = ""
+        landing = nil
+        showsConnection = false
+        offerGone = true
+        show(run)
+    }
+
+    /// A card, its page under it: over the first screen a page slides in and back as by hand; from one page to another the next takes
+    /// its place at once, under the dim.
+    private func show(_ run: SettingsTourRun) {
+        let to = run.at.page, slides = page == nil || to == nil
+        if let to { tourPages.insert(to) }
+        if let to, page != to {
+            if page == nil { firstPlace.opens(to) }
+            pagePlace.forget()
+        }
+        jump = 1
+        withAnimation(pageMotion) {
+            tourRun = run
+            if slides { goTo(to) }
+        }
+        if !slides { goTo(to) }
+        tourTurn += 1
+    }
+
+    private func goTo(_ to: SettingsMenus.Page?) {
+        keyRowShown = false
+        deep = []
+        if page != to { page = to }
+    }
+
+    /// Done, Skip and Set Up Sill: Settings stays on the page the card was on.
+    private func endSettingsTour() {
+        client.noteAction()
+        withAnimation(.easeOut(duration: 0.2)) { tourRun = nil }
+        headerFocus = page == nil ? .first : .page
+    }
+
+    /// Where the card's rows are in their list (`rows`, `one`), and how far up they go.
+    private var tourScroll: AnyHashable? {
+        guard let run = tourRun, let first = SettingsTourPolicy.targets(run.at, tourFacts).first else { return nil }
+        switch first {
+        case .row(let row): return AnyHashable(row)
+        case .setting(let setting): return AnyHashable(Landing.Place(setting: setting))
+        }
+    }
+    private static let tourAnchor = UnitPoint(x: 0.5, y: SettingsTourPolicy.anchor)
+
+    /// The room under a page's rows for the card, on the pages the tour has been on.
+    private func tourRoom(_ leaf: SettingsMenus.Leaf, _ l: SettingsPane.Layout) -> CGFloat {
+        guard case .page(let page) = leaf, tourPages.contains(page) else { return 0 }
+        return SettingsTourPolicy.roomUnder(height: l.size.height)
+    }
+
+    /// Its layer over the pane. The card keeps to the page its rows are on, where there are two.
+    private func settingsTour(_ l: SettingsPane.Layout, _ fold: FoldInfo) -> AnyView {
+        guard let run = tourRun else { return AnyView(EmptyView()) }
+        let facts = tourFacts
+        return AnyView(
+            SettingsTourOverlay(run: run, copy: SettingsTourPolicy.copy(run.at, facts, mac: client.macName, device: device, voiceOver: voiceOver),
+                                targets: SettingsTourPolicy.targets(run.at, facts), frames: tourFrames,
+                                room: { lit in
+                                    let leading = l.onScreen(l.page(l.macScroll)), trailing = l.onScreen(l.page(l.deviceScroll))
+                                    let on = lit.map { leading.contains(CGPoint(x: $0.midX, y: leading.midY)) } ?? (run.at.page == nil)
+                                    return SettingsTourPolicy.Room(page: on ? leading : trailing, bottomInset: l.bottom,
+                                                                   bend: l.arrangement == .oneColumn ? fold.horizontalBand : nil)
+                                },
+                                screen: l.size,
+                                next: { if let next = run.next { client.noteAction(); show(next) } else { endSettingsTour() } },
+                                back: { if let back = run.back { client.noteAction(); show(back) } },
+                                skip: endSettingsTour,
+                                setUp: { endSettingsTour(); setUpAgain() }, device: device)
+                .transition(.opacity.lettingGo))
     }
 
     // MARK: The search (SettingsSearch, SettingsSearchView; Noah, 2026-12-25)
@@ -870,15 +1047,15 @@ struct HostSettingsPanel: View {
     /// What is typed finds, in place of the list: the settings' own rows, each menu's under its name. They stay as they are while
     /// one of them is changed, whatever that does to the words under it.
     private func results(_ l: SettingsPane.Layout, column: CGRect, scroll: CGRect, page: CGRect) -> some View {
-        let found = soughtKept.groups(SettingsMenus.settings(here).map(entry), typed: sought, mac: mac)
+        let found = soughtKept.groups(entries(SettingsMenus.settings(here)), typed: sought)
         return part(bottom: l.bottom, column: column, scroll: scroll, page: page,
                     screen: SettingsScreen(place: foundPlace, layout: SettingsPaneKey(opening: opening, l)), systemEdges: l.systemEdgeEffectHidden) {
             SettingsFound(groups: found, typed: sought, mac: mac, opened: self.page, row: foundRow, open: open)
                 .id(SettingsFound.top)
-                .environment(\.settingsSought, SettingsSought(typed: sought, mac: mac))
+                .environment(\.settingsSought, SettingsSought(typed: sought, found: found))
         }
         .scrollDismissesKeyboard(.immediately)
-        .modifier(ClearOfKeyboard(top: seeking ? keyboardTop : nil))
+        .modifier(ClearOfKeyboard(top: seeking ? keysTop : ownFields.top))
     }
 
     /// A setting among them: its row as Favorites have it, and App Icon and Around the Camera with their pictures, in one row that
@@ -1162,7 +1339,7 @@ struct HostSettingsPanel: View {
 
     /// Back to the first screen from a page: "‹ Settings", ⌘[, the swipe in from the leading edge, VoiceOver's escape.
     private func goBack() {
-        guard page != nil else { return }
+        guard page != nil, tourRun == nil else { return }
         client.noteAction()
         if keyRowShown {
             withAnimation(pageMotion) { keyRowShown = false }
@@ -1188,6 +1365,7 @@ struct HostSettingsPanel: View {
         case .lift: harnessPull = nil
         case .roll(let seconds): FullRate.roll(seconds)
         case .touch: SettingsTouch.say()
+        case .rest(let at): SettingsTouch.letGo(at)
         case .turn(let size, let fold): harnessScreen = (size, fold)
         case .seek(let words):
             sought = words
@@ -1528,7 +1706,8 @@ struct HostSettingsPanel: View {
         h.fullScreen = fullScreen != nil
         h.liveActivities = !StreamClient.liveActivityKinds.isEmpty
         h.appIcon = AppIconPicker.offered
-        h.duo = duoEnvironment.hinge != .unknown
+        h.duo = folds
+        h.laptopKeyboard = offersLaptopKeyboard
         h.language = AppLanguage.ofThisApp != nil && !Self.onAMac
         h.fillPicture = shown?.fillPicture != nil
         h.virtualDesktopApps = shown?.virtualDesktopApps != nil && !DesktopPick.offered(host: client.hostDesktopPick)
@@ -1544,6 +1723,7 @@ struct HostSettingsPanel: View {
         h.syncOwnNotices = syncNotices
         if let info = client.macInfo, case .pairThisDevice = awayState(info) { h.pairsHere = true }
         h.aroundCamera = aroundCamera
+        h.tips = tipStore.offered
         return h
     }
 
@@ -1559,6 +1739,7 @@ struct HostSettingsPanel: View {
                 .id(row)
                 // The menus and the favorites tell theirs one by one.
                 .modifier(SettingsMark(row == .menus || row == .favorites ? nil : .row(row)))
+                .modifier(SettingsTourMark(target: .row(row)))
         }
     }
 
@@ -1607,6 +1788,7 @@ struct HostSettingsPanel: View {
         case .gestures: return AnyView(gesturesRows)
         case .pinch: return AnyView(pinchRows)
         case .textFields: return AnyView(textFieldsRow)
+        case .suggestions: return AnyView(suggestionsRow)
         case .hideThumbnails: return AnyView(hideThumbnailsRow)
         case .clipboard: return AnyView(clipboardRows)
         case .keyRow: return AnyView(keyRowRow)
@@ -1640,6 +1822,7 @@ struct HostSettingsPanel: View {
         case .hideAa: return AnyView(hideAaRow)
         case .language: return AnyView(languageRow)
         case .tour: return AnyView(tour)
+        case .tips: return AnyView(tips)
         case .thanks: return AnyView(thanks)
         }
     }
@@ -1688,6 +1871,7 @@ struct HostSettingsPanel: View {
         case .pinch: return AnyView(pinchControl)
         case .rotate: return AnyView(rotateControl)
         case .textFields: return AnyView(textFieldsControl)
+        case .suggestions: return AnyView(suggestionsControl)
         case .hideThumbnails: return AnyView(hideThumbnailsControl)
         case .clipboard: return AnyView(clipboardControl)
         case .pasteRightAway: return AnyView(pasteRightAwayControl)
@@ -1698,6 +1882,7 @@ struct HostSettingsPanel: View {
         case .laptopFlat: return AnyView(laptopFlatControl)
         case .creaseStrip: return AnyView(creaseStripControl)
         case .swipeToType: return AnyView(SwipeToTypeRow(offered: TextFocus.hostSays(client.hostTextFocus), mac: mac))
+        case .wordSuggestions: return AnyView(TapSuggestionsRow(offered: TextFocus.hostSays(client.hostTextFocus), mac: mac))
         case .soundKey: return AnyView(soundKeyControl)
         case .arrowKeys: return AnyView(arrowKeysControl)
         case .functionKeys: return AnyView(functionKeysControl)
@@ -1740,8 +1925,10 @@ struct HostSettingsPanel: View {
         case .hideAa: return AnyView(hideAaControl)
         case .language: return AnyView(languageControl)
         case .tour: return AnyView(tourControl)
+        case .settingsTour: return AnyView(settingsTourControl)
         case .whatsNew: return AnyView(whatsNewControl)
         case .setUpAgain: return AnyView(setUpAgainControl)
+        case .tips: return AnyView(tipsControl)
         case .thanks: return AnyView(thanksControl)
         }
     }
@@ -1750,6 +1937,7 @@ struct HostSettingsPanel: View {
     private func one(_ setting: SettingsMenus.Setting) -> some View {
         control(setting)
             .modifier(LandedRow(turn: landing?.setting == setting ? landing?.turn : nil))
+            .modifier(SettingsTourMark(target: .setting(setting)))
             .id(Landing.Place(setting: setting))
     }
 
@@ -1975,12 +2163,33 @@ struct HostSettingsPanel: View {
         tourButton(TourPolicy.takeTourTitle, hint: TourPolicy.takeTourHint(device: device), action: takeTour)
     }
 
+    @ViewBuilder private var settingsTourControl: some View {
+        tourButton(TourPolicy.settingsTourTitle, hint: SettingsTourPolicy.Copy.hint(device: device), action: { startSettingsTour() })
+    }
+
     @ViewBuilder private var whatsNewControl: some View {
         tourButton(TourPolicy.whatsNewTitle, hint: TourPolicy.whatsNewHint, action: whatsNew)
     }
 
     @ViewBuilder private var setUpAgainControl: some View {
         tourButton(SetupCopy.settingsTitle, hint: SetupCopy.settingsHint(device: device), action: setUpAgain)
+    }
+
+    @ViewBuilder private var tipsControl: some View {
+        Button { tipsShown = true } label: {
+            HStack(spacing: 10) {
+                RowName(TipJar.Copy.rowTitle).foregroundStyle(Palette.accent)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.muted)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .rowFrame()
     }
 
     @ViewBuilder private var thanksControl: some View {
@@ -2182,6 +2391,18 @@ struct HostSettingsPanel: View {
         .onChange(of: textFieldKeyboard) { _, _ in client.updateTextFocusAsk() }
     }
 
+    @ViewBuilder private var suggestionsControl: some View {
+        Toggle(isOn: $systemSuggestions) {
+            RowName(SystemSuggestions.Copy.title).foregroundStyle(Palette.text)
+        }
+        .padding(.vertical, 6)          // two lines on the Duo's cover and at larger text
+        .rowFrame()
+        .onChange(of: systemSuggestions) { _, _ in
+            client.updateTextFocusAsk()
+            client.onTextField?(.suggestionsSwitched)
+        }
+    }
+
     @ViewBuilder private var hideThumbnailsControl: some View {
         Toggle(isOn: $hideThumbnailsWhileTyping) {
             RowName(PhoneKeyboardLift.Copy.title).foregroundStyle(Palette.text)
@@ -2338,7 +2559,7 @@ struct HostSettingsPanel: View {
 
     @ViewBuilder private var creaseStripControl: some View {
         Toggle(isOn: $creaseStrip) {
-            RowName(CreaseStrip.Copy.title).foregroundStyle(Palette.text)
+            RowName(folds ? CreaseStrip.Copy.title : CreaseStrip.Copy.titleIPad).foregroundStyle(Palette.text)
         }
         .rowFrame()
     }
@@ -2620,8 +2841,19 @@ struct HostSettingsPanel: View {
     private func leaveFavorites() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         seeking = false
+        searchKeyboard.putAway()
         closeAdding()
         editingFavorites = false
+    }
+
+    /// Two pages became one list while something is typed in the search with a menu open beside it: that menu's page would lie over the
+    /// field and what it found, the keyboard up for neither. So the first page is there, with no motion of its own under the fold's.
+    private func uncoverSearch() {
+        guard page != nil else { return }
+        if !deep.isEmpty { client.connectionTester.stop(); deep = [] }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { page = nil }
     }
 
     /// Esc, and VoiceOver's escape on the first page: the menu to add from first, then what is typed in the search, then Settings.
@@ -2658,12 +2890,20 @@ struct HostSettingsPanel: View {
         #else
         let typed: String? = nil
         #endif
-        return FavoritePicker(place: place, entries: SettingsMenus.settings(h).map(entry), mac: mac, chosen: favoritesKept, keyboardTop: keyboardTop,
+        return FavoritePicker(place: place, entries: entries(SettingsMenus.settings(h)), chosen: favoritesKept, keyboardTop: keysTop,
                               typedByHarness: typed, largestRows: Self.largestRowType, largestPinned: Self.largestPinnedType,
                               state: state, toggle: toggleFavorite, close: closeAdding)
     }
 
     // MARK: A setting in words (the menu favorites are added from, and its search)
+
+    /// The settings in words. The same functions give what the rows draw, so the Mac's name is told to them with its marks by a copy of
+    /// this panel, and stays known by its place in a sentence whatever the Mac is called.
+    private func entries(_ settings: [SettingsMenus.Setting]) -> [SettingsSearch.Entry] {
+        var named = self
+        named.macInWords = SettingsSearch.naming(mac)
+        return settings.map(named.entry)
+    }
 
     private func entry(_ setting: SettingsMenus.Setting) -> SettingsSearch.Entry {
         SettingsSearch.Entry(setting: setting, title: title(setting, mac: mac), choices: choices(setting), notes: notes(setting))
@@ -2710,6 +2950,7 @@ struct HostSettingsPanel: View {
         case .pinch: return PinchRouting.title
         case .rotate: return PinchRouting.rotateTitle(mac: mac)
         case .textFields: return TextFieldKeyboard.Copy.title
+        case .suggestions: return SystemSuggestions.Copy.title
         case .hideThumbnails: return PhoneKeyboardLift.Copy.title
         case .clipboard: return ClipboardPolicy.Copy.switchTitle
         case .pasteRightAway: return ClipboardPolicy.Copy.rightAwayTitle(mac: mac)
@@ -2718,8 +2959,9 @@ struct HostSettingsPanel: View {
         case .keyRow: return KeyRowCopy.title
         case .laptopKeyboard: return LaptopKeyboard.Copy.title
         case .laptopFlat: return LaptopFlat.Copy.title
-        case .creaseStrip: return CreaseStrip.Copy.title
+        case .creaseStrip: return folds ? CreaseStrip.Copy.title : CreaseStrip.Copy.titleIPad
         case .swipeToType: return SwipeToType.Copy.title
+        case .wordSuggestions: return TapSuggestions.Copy.title
         case .soundKey: return SoundKey.Copy.title
         case .arrowKeys: return PhoneKeyRow.Copy.title
         case .functionKeys: return FunctionKey.Copy.title
@@ -2762,8 +3004,10 @@ struct HostSettingsPanel: View {
         case .hideAa: return AaButton.Copy.title
         case .language: return AppLanguage.title
         case .tour: return TourPolicy.takeTourTitle
+        case .settingsTour: return TourPolicy.settingsTourTitle
         case .whatsNew: return TourPolicy.whatsNewTitle
         case .setUpAgain: return SetupCopy.settingsTitle
+        case .tips: return TipJar.Copy.rowTitle
         case .thanks: return Thanks.Copy.rowTitle
         }
     }
@@ -2830,6 +3074,7 @@ struct HostSettingsPanel: View {
             ? PinchRouting.zoomOnMacTitle(mac: mac) : PinchRouting.zoomPictureTitle
         case .rotate: return on(rotateOnMac)
         case .textFields: return on(textFieldKeyboard)
+        case .suggestions: return on(systemSuggestions)
         case .hideThumbnails: return on(hideThumbnailsWhileTyping)
         case .clipboard: return on(clipboardOn)
         case .pasteRightAway: return on(pasteRightAway)
@@ -2838,6 +3083,8 @@ struct HostSettingsPanel: View {
         case .laptopFlat: return on(laptopFlat)
         case .creaseStrip: return on(creaseStrip)
         case .swipeToType: return on(UserDefaults.standard.bool(forKey: SwipeToType.switchKey))
+        case .wordSuggestions:
+            return on(TapSuggestions.on(stored: UserDefaults.standard.object(forKey: TapSuggestions.switchKey), swipe: UserDefaults.standard.bool(forKey: SwipeToType.switchKey)))
         case .soundKey: return on(rowSwitch($soundKey, KeyRowKeys.soundKey).wrappedValue)
         case .arrowKeys: return on(rowSwitch($arrowKeys, KeyRowKeys.arrowKeys, slots: [.phone]).wrappedValue)
         case .functionKeys: return on(rowSwitch($functionKeys, KeyRowKeys.functionKeys).wrappedValue)
@@ -2874,7 +3121,7 @@ struct HostSettingsPanel: View {
         case .hingeDown: return on(hingeDownOnly)
         case .hideAa: return on(hidesAa)
         case .language: return AppLanguage.ofThisApp ?? ""
-        case .fullScreen, .keyRow, .paste, .sendFiles, .sendPhotos, .getFiles, .recording, .pairDevice, .tour, .whatsNew, .setUpAgain, .thanks: return ""
+        case .fullScreen, .keyRow, .paste, .sendFiles, .sendPhotos, .getFiles, .recording, .pairDevice, .tour, .settingsTour, .whatsNew, .setUpAgain, .tips, .thanks: return ""
         }
     }
 
@@ -2907,7 +3154,7 @@ struct HostSettingsPanel: View {
             return SettingsSearch.about(title(setting, mac: mac), in: note, titles: [title(.sendAudio, mac: mac), title(.mute, mac: mac)])
         case .camera: return [cameraNote]
         case .cameraMirror: return [CameraPolicy.Copy.mirrorFootnote(mac: mac)]
-        case .microphone: if case .shown(_, let footnote) = client.microphoneRow { return [footnote] } else { return [] }
+        case .microphone: if case .shown(_, let footnote) = client.microphoneRow(mac: mac) { return [footnote] } else { return [] }
         case .touchMode: return [TouchMode.footnote(mac: mac, device: device, native: TouchMode.offersNative(client.hostNativeTouch))]
             + (TouchMode.offersNative(client.hostNativeTouch) ? [TouchMode.whenTouchesStop] : [])
         case .trackpadSpeed: return [TrackpadSpeed.footnote(device: device, isiOSAppOnMac: Self.onAMac)]
@@ -2920,15 +3167,17 @@ struct HostSettingsPanel: View {
         case .pinch: return [PinchRouting.footnote(mac: mac, device: device, macTakesPinch: macTakesPinch)]
         case .rotate: return [PinchRouting.rotateFootnote]
         case .textFields: return [TextFieldKeyboard.Copy.footnote(mac: mac)]
+        case .suggestions: return [SystemSuggestions.Copy.footnote(mac: mac, device: device)]
         case .hideThumbnails: return [PhoneKeyboardLift.Copy.footnote]
         case .clipboard, .pasteRightAway, .clipboardImages, .paste:
             let titles = [SettingsMenus.Setting.clipboard, .pasteRightAway, .clipboardImages, .paste].map { title($0, mac: mac) }
             return SettingsSearch.about(title(setting, mac: mac), in: clipboardFootnote, titles: titles)
         case .keyRow: return [KeyRowCopy.rowNote]
-        case .laptopKeyboard: return [LaptopKeyboard.Copy.footnote]
+        case .laptopKeyboard: return [folds ? LaptopKeyboard.Copy.footnote : LaptopKeyboard.Copy.footnoteIPad]
         case .laptopFlat: return [LaptopFlat.Copy.footnote]
-        case .creaseStrip: return [CreaseStrip.Copy.footnote]
-        case .swipeToType: return [SwipeToType.Copy.footnote]
+        case .creaseStrip: return [folds ? CreaseStrip.Copy.footnote : CreaseStrip.Copy.footnoteIPad]
+        case .swipeToType: return [SwipeToType.Copy.footnote(iPad: !DuoLayout.phoneArrangement)]
+        case .wordSuggestions: return [TapSuggestions.Copy.footnote]
         case .soundKey: return [SoundKey.Copy.footnote(device: device)]
         case .arrowKeys: return [PhoneKeyRow.Copy.footnote]
         case .functionKeys: return [functionKeysNote]
@@ -2972,9 +3221,10 @@ struct HostSettingsPanel: View {
         case .hideAa: return [AaButton.Copy.footnote]
         case .language: return [Self.languageFooter]
         case .tour: return [TourPolicy.takeTourFootnote(device: device)]
+        case .tips: return [TipJar.Copy.rowFootnote]
         case .thanks: return [Thanks.Copy.rowFootnote]
         case .resolution, .frameRate, .fillDesktop, .cameraPosition, .standardFunctionKeys, .sendPhotos, .askBeforeReceiving, .savePhotos,
-             .syncOwnNotices, .recordSound, .whatsNew, .setUpAgain: return []
+             .syncOwnNotices, .recordSound, .settingsTour, .whatsNew, .setUpAgain: return []
         }
     }
 
@@ -3049,6 +3299,15 @@ struct HostSettingsPanel: View {
         }
     }
 
+    /// The Tip Jar: one row that opens its page (TipJarPage), with its footnote. Only while the App Store sells tips here
+    /// (SettingsMenus.shows, TipStore.offered).
+    @ViewBuilder private var tips: some View {
+        Rows {
+            one(.tips)
+        }
+        Footnote(text: TipJar.Copy.rowFootnote)
+    }
+
     /// Sponsors and Contributors (issue #154): one row, before the version, that opens the thank-you page (ThanksPage,
     /// its list built in from `Thanks`), with its footnote. On every device; nothing is sent or fetched.
     @ViewBuilder private var thanks: some View {
@@ -3121,6 +3380,9 @@ struct HostSettingsPanel: View {
     /// in the footnotes' size, colour and inset, the gap between groups above it (the footnote's own)
     /// and below it. In the part that scrolls, so the header and Disconnect stay as they are.
     @ViewBuilder private var versionLine: some View {
+        #if DEBUG
+        TrialsRow()
+        #endif
         if let label = VersionLabel.shown {
             VersionLine(label: label)
                 .font(.footnote)
@@ -3133,11 +3395,13 @@ struct HostSettingsPanel: View {
     /// The last group: this device's, not the Mac's, so after everything about the Mac, and there
     /// whatever the Mac is (while settings load, and for a Mac without them). It sends nothing. It
     /// comes after This iPad's gestures and Pencil, under their footnote, so it needs no space of its own above
-    /// it even while the Mac's settings load. Take the Tour, then What's New (tour version 3), then
+    /// it even while the Mac's settings load. Take the Tour, then Settings Tour, What's New, and
     /// Set Up Sill Again (Noah, 2026-12-26: "next to the tour button and the what's new button"), one footnote for all.
     @ViewBuilder private var tour: some View {
         Rows {
             one(.tour)
+            RowDivider()
+            one(.settingsTour)
             RowDivider()
             one(.whatsNew)
             if !Self.onAMac {
@@ -3409,7 +3673,7 @@ struct HostSettingsPanel: View {
     private var recordingNote: String {
         let dimmed: Bool = { if case .startDimmed = client.recordingRow { return true } else { return false } }()
         return (dimmed ? RecordingPolicy.Copy.dimmedHint + " " : "")
-            + RecordingPolicy.Copy.footnote(mac: client.macName.isEmpty ? nil : client.macName, device: device,
+            + RecordingPolicy.Copy.footnote(mac: client.macName.isEmpty ? nil : mac, device: device,
                                             macShowsIt: RecordingPolicy.Copy.macShowsIt(recordings: client.hostRecordings),
                                             soundRow: RecordingPolicy.soundRow(macHasSound: client.macHasSound, sendAudio: client.settings.displayed?.sendAudio))
     }
@@ -3669,13 +3933,28 @@ struct HostSettingsPanel: View {
             one(.textFields)
         }
         if !offered { Footnote(text: TextFieldKeyboard.Copy.olderMac(mac: mac), warning: true) }
-        Footnote(text: TextFieldKeyboard.Copy.footnote(mac: mac) + laptopKeyboardLine(laptopFlat ? LaptopFlat.Copy.textFields : LaptopKeyboard.Copy.textFields), top: offered ? 6 : 0)
+        Footnote(text: TextFieldKeyboard.Copy.footnote(mac: mac) + laptopKeyboardLine(folds ? laptopFlat ? LaptopFlat.Copy.textFields : LaptopKeyboard.Copy.textFields : LaptopKeyboard.Copy.textFieldsIPad), top: offered ? 6 : 0)
     }
 
-    /// What a switch that brings iOS's keyboard up says more on an iPhone Duo while Laptop Keyboard is on, which is the
-    /// keyboard of the laptop pose (LaptopKeyboard.Situation.takesPlace). The switch itself stays as it is set.
+    /// This device folds (an iPhone Duo); and whether it has Laptop Keyboard, which every iPad has too (LaptopScreen).
+    private var folds: Bool { duoEnvironment.hinge != .unknown }
+    private var offersLaptopKeyboard: Bool { LaptopScreen.offered(foldable: folds, iPad: !DuoLayout.phoneArrangement, onAMac: Self.onAMac) }
+
+    /// What a switch that brings iOS's keyboard up says more on an iPhone Duo and an iPad while Laptop Keyboard is on, which is
+    /// the keyboard of the laptop layout (LaptopKeyboard.Situation.takesPlace). The switch itself stays as it is set.
     private func laptopKeyboardLine(_ line: String) -> String {
-        laptopKeyboard && duoEnvironment.hinge != .unknown ? sentenceGap + line : ""
+        laptopKeyboard && offersLaptopKeyboard ? sentenceGap + line : ""
+    }
+
+    /// Autocorrect and Suggestions (SystemSuggestions). A Mac that does not say the kind of place has it all the same, with a
+    /// line that says what that means.
+    @ViewBuilder private var suggestionsRow: some View {
+        let knows = TextFocus.hostSaysPlaces(client.hostTextFocus)
+        Rows {
+            one(.suggestions)
+        }
+        if !knows { Footnote(text: SystemSuggestions.Copy.olderMac(mac: mac), warning: true) }
+        Footnote(text: SystemSuggestions.Copy.footnote(mac: mac, device: device), top: knows ? 6 : 0)
     }
 
     /// Hide Thumbnails While Typing (PhoneKeyboardLift): the thumbnails' row of an iPhone held upright while the keyboard
@@ -3918,28 +4197,33 @@ struct HostSettingsPanel: View {
     }
 
     /// Laptop Keyboard's own section on Keyboard and Dictation: it is the keyboard's, not the bar's (the brief of 2026-12-27), and
-    /// Controls in the Crease and Swipe to Type hang on it.
+    /// Controls in the Crease, Swipe to Type and Word Suggestions hang on it.
     @ViewBuilder private var laptopKeys: some View {
-        // Laptop Keyboard (issue #403, LaptopKeyboard): an iPhone Duo's alone, the only one that folds.
-        if duoEnvironment.hinge != .unknown {
+        // Laptop Keyboard (issue #403, LaptopKeyboard): an iPhone Duo's, folded or flat, and an iPad's, held upright (LaptopScreen).
+        if offersLaptopKeyboard {
             keysHeading
             Rows {
                 one(.laptopKeyboard)
-                // Use When Open Flat (LaptopFlat) and the strip of controls over it (CreaseStrip): there only with it.
+                // Use When Open Flat (LaptopFlat), the Duo's alone, and the strip of controls over it (CreaseStrip): there only with it.
                 if laptopKeyboard {
-                    RowDivider()
-                    one(.laptopFlat)
+                    if folds {
+                        RowDivider()
+                        one(.laptopFlat)
+                    }
                     RowDivider()
                     one(.creaseStrip)
                 }
             }
-            Footnote(text: LaptopKeyboard.Copy.footnote)
+            Footnote(text: folds ? LaptopKeyboard.Copy.footnote : LaptopKeyboard.Copy.footnoteIPad)
             if laptopKeyboard {
-                Footnote(text: LaptopFlat.Copy.footnote)
-                Footnote(text: CreaseStrip.Copy.footnote)
+                if folds { Footnote(text: LaptopFlat.Copy.footnote) }
+                Footnote(text: folds ? CreaseStrip.Copy.footnote : CreaseStrip.Copy.footnoteIPad)
                 // Swipe to Type (SwipeToType), a trial: there only with it too.
                 Rows { one(.swipeToType) }.padding(.top, 10)
                 SwipeToTypeNotes(offered: TextFocus.hostSays(client.hostTextFocus), mac: mac)
+                // Word Suggestions (TapSuggestions), which goes with it until it is touched.
+                Rows { one(.wordSuggestions) }.padding(.top, 10)
+                TapSuggestionsNotes()
             }
         }
     }
@@ -3952,7 +4236,7 @@ struct HostSettingsPanel: View {
         Rows {
             one(.appsKeyboard)
         }
-        Footnote(text: AppsKeyboard.Copy.footnote + laptopKeyboardLine(laptopFlat ? LaptopFlat.Copy.apps : LaptopKeyboard.Copy.apps))
+        Footnote(text: AppsKeyboard.Copy.footnote + laptopKeyboardLine(folds ? laptopFlat ? LaptopFlat.Copy.apps : LaptopKeyboard.Copy.apps : LaptopKeyboard.Copy.appsIPad))
         Rows {
             one(.dictatedLineBreaks)
         }
@@ -4436,6 +4720,7 @@ struct Rows<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) { content }
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.control))
+            .modifier(FoldMark(.row))
     }
 }
 
@@ -4520,7 +4805,10 @@ private struct SwipeToTypeRow: View {
         .disabled(!offered)
         .accessibilityHint(offered ? "" : SwipeToType.Copy.olderMac(mac: mac))
         .rowFrame()
-        .onChange(of: on) { _, now in SwipeWordBook.shared.want(now) }
+        // The words stay for Word Suggestions, where that was turned on by itself.
+        .onChange(of: on) { _, now in
+            SwipeWordBook.shared.want(TapSuggestions.on(stored: UserDefaults.standard.object(forKey: TapSuggestions.switchKey), swipe: now) || now)
+        }
     }
     @ViewBuilder private var words: some View {
         RowName(SwipeToType.Copy.title).foregroundStyle(Palette.text)
@@ -4537,14 +4825,56 @@ private struct SwipeToTypeNotes: View {
 
     var body: some View {
         if !offered { Footnote(text: SwipeToType.Copy.olderMac(mac: mac), warning: true) }
-        Footnote(text: SwipeToType.Copy.footnote)
+        Footnote(text: SwipeToType.Copy.footnote(iPad: !DuoLayout.phoneArrangement))
         if on, book.state == .gettingReady { Footnote(text: SwipeToType.Copy.gettingReady) }
         if on, case .usable(let percent) = book.state { Footnote(text: SwipeToType.Copy.usable(percent: percent)) }
         if on, book.state == .ready { Footnote(text: SwipeToType.Copy.ready) }
-        if on, book.state == .noEnglish { Footnote(text: SwipeToType.Copy.noEnglish, warning: true) }
+        if on, book.state == .noEnglish { Footnote(text: SwipeToType.Copy.noEnglish(iPad: !DuoLayout.phoneArrangement), warning: true) }
         #if DEBUG
         if on { Footnote(text: SwipeToType.Copy.recorded) }
         #endif
+    }
+}
+
+/// Word Suggestions' switch, under Swipe to Type: as that one until it is touched, dimmed with it for a Mac that does not say where
+/// its cursor stands (the line above says so).
+private struct TapSuggestionsRow: View {
+    let offered: Bool
+    let mac: String
+    @AppStorage(SwipeToType.switchKey) private var swipe = SwipeToType.defaultOn
+    /// Watched, so that its change is seen; what it says is TapSuggestions.on's.
+    @AppStorage(TapSuggestions.switchKey) private var stored: Bool?
+
+    var body: some View {
+        let _ = stored
+        Toggle(isOn: Binding(get: { TapSuggestions.on(stored: UserDefaults.standard.object(forKey: TapSuggestions.switchKey), swipe: swipe) }, set: { now in
+            stored = now
+            SwipeWordBook.shared.want(now || swipe)
+        })) {
+            RowName(TapSuggestions.Copy.title).foregroundStyle(Palette.text)
+        }
+        .disabled(!offered)
+        .accessibilityHint(offered ? "" : SwipeToType.Copy.olderMac(mac: mac))
+        .rowFrame()
+    }
+}
+
+/// The lines under it: what it does, and how the words fare only while Swipe to Type, whose lines say it, is off.
+private struct TapSuggestionsNotes: View {
+    @AppStorage(SwipeToType.switchKey) private var swipe = SwipeToType.defaultOn
+    @AppStorage(TapSuggestions.switchKey) private var stored: Bool?
+    @ObservedObject private var book = SwipeWordBook.shared
+
+    var body: some View {
+        let _ = stored
+        let on = TapSuggestions.on(stored: UserDefaults.standard.object(forKey: TapSuggestions.switchKey), swipe: swipe)
+        Footnote(text: TapSuggestions.Copy.footnote)
+        if on, !swipe {
+            if book.state == .gettingReady { Footnote(text: SwipeToType.Copy.gettingReady) }
+            if case .usable(let percent) = book.state { Footnote(text: TapSuggestions.Copy.usable(percent: percent)) }
+            if book.state == .ready { Footnote(text: SwipeToType.Copy.ready) }
+            if book.state == .noEnglish { Footnote(text: TapSuggestions.Copy.noEnglish(iPad: !DuoLayout.phoneArrangement), warning: true) }
+        }
     }
 }
 
@@ -5145,7 +5475,7 @@ private struct TickRow: View {
 /// A hairline between rows, inset like the system's.
 struct RowDivider: View {
     var body: some View {
-        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5).padding(.leading, 14)
+        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5).padding(.leading, 14).modifier(FoldMark(.line))
     }
 }
 
@@ -5164,6 +5494,7 @@ private struct NameRow: View {
                 .foregroundStyle(Palette.text)
             Spacer(minLength: 8)
             TextField(device, text: Binding(get: { draft ?? name }, set: { draft = $0 }))
+                .typedOnLaptopKeyboard()
                 .multilineTextAlignment(.trailing)
                 .foregroundStyle(Palette.text)
                 .submitLabel(.done)
@@ -5313,6 +5644,7 @@ private struct Footnote: View {
         .foregroundStyle(warning ? Color.orange : Palette.muted)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(FoldMark(.row))
         .padding(.horizontal, 14)
         .padding(.top, top)
         .padding(.bottom, 12)
@@ -5374,6 +5706,7 @@ private struct Callout: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.14)))
         .accessibilityElement(children: .contain)
+        .modifier(FoldMark(.row))
         .padding(.bottom, 10)
     }
 }

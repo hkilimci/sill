@@ -46,10 +46,16 @@ enum KeyRowMac {
         case .pickColor: return answer.say.map { Notice(symbol: "eyedropper", text: String(localized: "\($0) is copied on your Mac.")) }
         case .sleep: return Notice(symbol: "powersleep", text: String(localized: "Your Mac is going to sleep."))
         case .ejectDisks: return answer.say.map { Notice(symbol: "eject", text: $0) }
+        // Where it opened, when that is not in the picture.
+        case .forceQuit, .notificationCenter, .controlCenter, .gameOverlay, .askSiri:
+            return answer.say.map { Notice(symbol: opens[key] ?? warning, text: $0) }
         default: return answer.say.map { Notice(symbol: warning, text: $0) }
         }
     }
     private static let warning = "exclamationmark.circle"
+    /// The pictures on their keys.
+    private static let opens: [MacKey: String] = [.forceQuit: "exclamationmark.octagon", .notificationCenter: "bell.badge", .controlCenter: "switch.2",
+                                                  .gameOverlay: "gamecontroller", .askSiri: "sparkles"]
 
     /// Sleep was tapped and not held.
     static let holdSleep = Notice(symbol: "powersleep", text: String(localized: "Hold Sleep for a second and your Mac goes to sleep."))
@@ -64,7 +70,7 @@ enum KeyRowMac {
         switch place {
         case .folder(let path):
             let last = path.split(separator: "/").last.map(String.init) ?? "/"
-            return (typed, String((last == "~" ? String(localized: "Home") : last).prefix(KeyRowKeys.mostName)))
+            return (typed, String((last == "~" ? String(localized: "Home (the folder)", defaultValue: "Home", comment: "A person's home folder, as the word on a key: nine letters at most") : last).prefix(KeyRowKeys.mostName)))
         case .web(let url):
             var host = url.host ?? typed
             if host.hasPrefix("www.") { host.removeFirst(4) }

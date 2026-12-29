@@ -7,8 +7,8 @@ project's overview, requirements and build instructions follow below.
 ## What's different in this fork
 
 The Mac and iPad changes build on upstream main at commit
-[`9dc74e80`](https://github.com/Saffsanity/sill/commit/9dc74e80)
-(0.7.1 development, 28 December 2026). The Android app in this repository is based on the
+[`4bb0e6e5`](https://github.com/Saffsanity/sill/commit/4bb0e6e5)
+(0.8.0 development, 28 December 2026). The Android app in this repository is based on the
 Android client proposed in [upstream PR #167](https://github.com/Saffsanity/sill/pull/167).
 
 | Feature | Mac / iPad fork | Android fork |
@@ -97,7 +97,9 @@ Sill has layouts of its own.
   Audio Recording. On your
   iPhone or iPad, Sill asks for Local Network, to find your Mac, and for the
   camera when you scan your Mac's pairing code (you can type the code
-  instead).
+  instead). If you turn on Share Camera or Share Microphone, it asks for
+  those too: apps on your Mac can then use them, and they go to your Mac and
+  nowhere else.
 - Your Mac and your device on the same network, joined by a USB cable, or near
   each other with Direct Wireless Connection on. Away from home, your own VPN,
   such as Tailscale, with Remote Access on.
@@ -244,7 +246,7 @@ Sill has layouts of its own.
   over peer-to-peer Wi-Fi, the way AirDrop does.
 - **Pairing**: you pair each iPhone or iPad with your Mac once. Tap your Mac on
   the device, and your Mac shows a code: scan it, or type its 12 digits. Over
-  a USB cable the device pairs by itself. From then on each end knows the
+  a USB cable there is no code: click Allow on your Mac. From then on each end knows the
   other's key, and every connection, nearby or away, is pinned to those keys.
   In Sill's Settings on your Mac, Devices lists the devices you paired, and
   you can remove any of them there. If you use your Mac through Screen Sharing
@@ -384,7 +386,8 @@ The iPhone and iPad app:
    bundle identifier `me.saffer.sill` to one of your own.
 3. Run it on an iPhone or iPad on the same network as your Mac, and tap your
    Mac. The first time, a Sill for Mac built from this repository asks you to
-   pair: scan the code it shows, or connect the device with a USB cable.
+   pair: scan the code it shows, or connect the device with a USB cable and click
+   Allow on your Mac.
 
 The Android client ([above](#other-systems-in-development)) builds with
 Gradle in `clients/`: a JDK 17 or later, and the Android SDK (`ANDROID_HOME`).

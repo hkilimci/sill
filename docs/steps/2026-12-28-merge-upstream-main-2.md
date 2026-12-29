@@ -29,4 +29,10 @@ Bar and Keys sets it up. Sill for Mac's words are upstream's too ("iPhone or iPa
 `device-files` and `device-keys` fail on this Mac, as they do on upstream main without this branch. The mutants of `own-app`
 (37 of 37) are caught. The Swift files parse.
 
+**Upstream again, at 4bb0e6e (2026-12-29).** 346 commits, ten files in conflict, each kept with both sides' work.
+- Laptop Keyboard is on iPads now and stands in the trackpad's room. With Portrait Trackpad off that room comes back while the
+  keyboard is up (`padStands`), and the tour's card for it is the same as with the switch on.
+- The tour's keys card is upstream's new one; with Portrait Trackpad off it leaves out the trackpad's row alone.
+- Menu Bar stays the fork's own: upstream has only its numbers, held for #486.
+
 **Not verified.** Nothing was built: neither app of Swift's, nor Android's, nor its tests (asked for so). Nothing ran on a device.

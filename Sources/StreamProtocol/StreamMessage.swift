@@ -156,7 +156,7 @@ public enum StreamMessageKind: UInt8 {
     //                     (`editableFocus`): for #158 and #66 to settle
     //   57        native touch (`touches`, a case below; 51: unlockTyping, above; 54: bringToDesktop, 55: gamepad and 56: dictatedBreak, below)
     //   58        Stats for Nerds (`macStats`, a case above since branch stats-nerds)
-    //   59        held (Trackpad Only, pull request #558, which must move off 51; until Noah has answered it)
+    //   59        Trackpad Only (`trackpadOnly`, pull request #558, whose branch has it as 51; Noah, 2026-12-28)
     //   60, 61    pull request #195's relay (`relayInvite`, `relayJoin`)
     //   62        Connection Test (`connectionTest`, a case above since branch connection-test)
     //   63        the apps' dates (`appDates`, a case below)

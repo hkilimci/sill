@@ -29,6 +29,11 @@ def code(text):
 
 files = {os.path.basename(p): code(open(p, encoding="utf-8").read()) for p in sorted(glob.glob(os.path.join(folder, "*.swift")))}
 OURS = "FullRateAnimation.swift"
+# A test build's own page (Trials, DEBUG alone): one sheet and nothing in it that moves, so nothing below counts it.
+trials = files.pop("TrialsPage.swift", "")
+rule(len(re.findall(r"\.(?:sheet|popover|fullScreenCover)\(", trials)) <= 1
+     and not re.search(r"withAnimation|\.animation\(|\.transition\(|phaseAnimator|eyframeAnimator|TimelineView|CADisplayLink|\bCA[A-Z]\w*Animation|UIHosting|animated: true", trials),
+     "the Trials page of a test build animates nothing", "TrialsPage.swift: take the animation out")
 
 
 def found(pattern, skip=()):
@@ -88,8 +93,8 @@ for pattern, what in [(r"SwiftUI(?:Core)?\.withAnimation|SwiftUI(?:Core)?\.Anima
 # 2. Each SwiftUI graph has its clock kept fast: the window's, and any other's that animates.
 rule(re.search(r"ContentView\(\)(?:\s*\.\w+\(\))*\s*\.runsAtFullRate\(\)", files.get("SillApp.swift", "")), "the window's whole content runs at the full rate",
      "SillApp.swift: ContentView() … .runsAtFullRate()")
-only(r"\.(?:sheet|popover|fullScreenCover)\(|\bUIHosting(?:Controller|Configuration)\b", {"FilesOverStream.swift": 1, "HostSettingsPanel.swift": 2,
-     "KeyRowEditor.swift": 2, "KeyRowOwn.swift": 1, "TouchPadPane.swift": 1},
+only(r"\.(?:sheet|popover|fullScreenCover)\(|\bUIHosting(?:Controller|Configuration)\b", {"FilesOverStream.swift": 1, "HostSettingsPanel.swift": 3,
+     "KeyRowEditor.swift": 2, "KeyRowOwn.swift": 1, "OwnFieldKeyboard.swift": 1, "TouchPadPane.swift": 1},
      "the sheets and hosting controllers are the ones known, nothing of Sill's animated in them but the trackpad's glass",
      "round what it shows with .runsAtFullRate() if anything in it is animated, then count it here")
 # The folder a file arrived in (Open): the sheet holds iOS's own file browser, and nothing of Sill's is animated in it.
@@ -104,6 +109,8 @@ rule("private struct KeyRowSetUp" in aside and "struct KeyRowCopyText" in aside 
      "KeyRowEditor.swift (KeyChoices, KeyRowSetUp), KeyRowCopyText.swift: .runsAtFullRate() round what the popover or the sheet shows")
 rule(not re.search(r"withAnimation|\.animation\(|phaseAnimator", files.get("ThanksPage.swift", "")), "the Thanks sheet animates nothing",
      "ThanksPage.swift: .runsAtFullRate() round its content")
+rule(files.get("TipJarPage.swift", "") and not re.search(r"withAnimation|\.animation\(|phaseAnimator|\.transition\(", files["TipJarPage.swift"]), "nor does the Tip Jar's",
+     "TipJarPage.swift: .runsAtFullRate() round its content")
 
 # The touch controller's trackpad: a graph of its own, for a pane that comes and goes. Its clock fast for just that long.
 pane = files.get("TouchPadPane.swift", "")
@@ -112,6 +119,12 @@ rule("FastClock(runs: model.moves > 0)" in pane and "            glass.moves += 
 
 # 3. UIKit's own, Core Animation's and display links: each known, and at the full rate by its own hand.
 places = found(r"\bUIView\.(?:animate|transition|perform)\b|\bUIViewPropertyAnimator\b|\bUIDynamicAnimator\b|animated:\s*true")
+# Laptop Keyboard over a field of Sill's own (OwnFieldKeyboard): its window and an alert's box are UIKit's, and so are the rows it
+# scrolls. Two places, each telling Moves.moved() as it begins; the longest is a quarter second, and one word keeps the rate for half.
+own = files.get("OwnFieldKeyboard.swift", "")
+if len(places.get("OwnFieldKeyboard.swift", [])) == 2 and "        Moves.moved()\n        UIView.animate(withDuration: seconds, animations: change)" in own \
+        and "        Moves.moved()\n        rows.setContentOffset(" in own and max(map(float, re.findall(r"\bmove\(([\d.]+)\)", own)), default=9) <= 0.4 and "OwnFieldKeysView(board: self, typing: keys).runsAtFullRate()" in own:
+    places.pop("OwnFieldKeyboard.swift")
 rule(not places, "nothing is animated by UIKit's hand", f"{said(places)}: animate it with SwiftUI, or tell Moves.moved() as it moves")
 only(r"\bCA(?:Basic|Keyframe|Spring)Animation\(|\bCATransition\(|\bCAAnimationGroup\(|\bCAEmitterLayer\(|\bCAReplicatorLayer\(",
      {"CameraCornerView.swift": 11, "MicrophoneMeterView.swift": 2, "TouchPadPane.swift": 1, "SetupPicture.swift": 2},

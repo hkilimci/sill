@@ -170,6 +170,8 @@ enum SettingsMenus {
         // Keyboard and Dictation.
         /// Keyboard for Text Fields (TextFieldKeyboard).
         case textFields
+        /// Autocorrect and Suggestions (SystemSuggestions).
+        case suggestions
         case clipboard
         /// Laptop Keyboard and, while it is on, Controls in the Crease and Swipe to Type under it (an iPhone Duo's): the keyboard's, not
         /// the bar's, so they stay here in a section of their own.
@@ -203,8 +205,9 @@ enum SettingsMenus {
         /// Hinge Down When Sideways (CoverTurning) after Around the Camera, both the iPhone Duo's; then Language (AppLanguage; Noah,
         /// 2026-12-25), the one row here that leaves Sill, for iOS's own page.
         case appIcon, cameraCorner, hingeDown, language
-        // About and Help: Take the Tour, What's New and Set Up Sill Again, then Sponsors and Contributors.
-        case tour, thanks
+        // About and Help: Take the Tour, Settings Tour, What's New and Set Up Sill Again, the Tip Jar (TipJar, while the App Store sells
+        // tips here), then Sponsors and Contributors.
+        case tour, tips, thanks
         // Connection Test's own pages (`Deep`).
         case testTop, testParts, testMore, figuresFirst, figuresRest
 
@@ -250,14 +253,14 @@ enum SettingsMenus {
         // The keys, then the bar's buttons and thumbnails. Start in Full Screen and Shake to Show Controls stay on Picture and
         // Display, where they were (Noah, 2026-12-27).
         case .bar: return [.keyRow, .rowKeys, .hideAa, .thumbnailHold, .hideThumbnails]
-        case .keyboard: return [.textFields, .clipboard, .laptopKeys, .keys]
+        case .keyboard: return [.textFields, .suggestions, .clipboard, .laptopKeys, .keys]
         case .controllers: return [.gameController]
         case .pencil: return [.pencil]
         case .files: return [.sendFiles, .getFiles, .syncFolder]
         case .recording: return [.recording]
         case .connection: return [.connectionTest, .directWireless, .sillHostNote, .awayFromHome, .highFrameRateAway, .name, .keepInBackground, .liveActivities, .unlock]
         case .look: return [.appIcon, .cameraCorner, .hingeDown, .language]
-        case .about: return [.tour, .thanks]
+        case .about: return [.tour, .tips, .thanks]
         }
     }
 
@@ -321,12 +324,16 @@ enum SettingsMenus {
         /// Full Screen's rows (the stream screen gives them).
         var fullScreen = true
         var appIcon = false
-        /// An iPhone Duo (Hinge Down When Sideways, Laptop Keyboard and its Controls in the Crease).
+        /// An iPhone Duo (Hinge Down When Sideways, Use When Open Flat).
         var duo = false
+        /// Laptop Keyboard and what hangs on it (an iPhone Duo's and an iPad's: LaptopScreen.offered).
+        var laptopKeyboard = false
         /// Around the Camera: an iPhone Duo, or an iPhone whose Dynamic Island iOS reports (CameraCorner.offers).
         var aroundCamera = false
         /// Sill has more than one language (AppLanguage), on an iPhone or iPad: iOS's page for it is not on a Mac.
         var language = false
+        /// The Tip Jar (TipStore.offered): its switch is on and the App Store returned a tip.
+        var tips = false
         // The rows in a group that hang on the Mac, or on another switch among them (`shows(_ setting:)`).
         /// Fill the Picture under Virtual Display; Open Apps on the Virtual Desktop under it, from an older Mac; Fill the Desktop
         /// under Bring Windows to the Desktop.
@@ -358,7 +365,7 @@ enum SettingsMenus {
         case .fullScreen, .startInFullScreen, .shake: return h.fullScreen
         case .favorites, .menus, .version, .deviceHeading, .testTop, .testParts, .testMore, .figuresFirst, .figuresRest, .connectionTest: return true
         case .smoothing, .trackpadSpeed, .holdThenDrag, .reverseScrolling, .followPointer, .thumbnailHold, .gestures,
-             .pinch, .textFields, .keyRow, .rowKeys, .keys, .gameController, .recording,
+             .pinch, .textFields, .suggestions, .keyRow, .rowKeys, .keys, .gameController, .recording,
              .name, .keepInBackground, .tour, .thanks, .statsForNerds, .hideAa, .keepScreenOn, .portraitTrackpad:
             return true
         case .evenMotion: return h.fastScreen
@@ -378,8 +385,10 @@ enum SettingsMenus {
         case .liveActivities: return h.liveActivities
         case .appIcon: return h.appIcon
         case .cameraCorner: return h.aroundCamera
-        case .hingeDown, .laptopKeys: return h.duo
+        case .hingeDown: return h.duo
+        case .laptopKeys: return h.laptopKeyboard
         case .language: return h.language
+        case .tips: return h.tips
         }
     }
 
@@ -481,8 +490,9 @@ enum SettingsMenus {
             add(String(localized: "thumbnails", comment: "In the line under Bar and Keys: Hold to Show Window Controls, Hide Thumbnails While Typing"))
         case .keyboard:
             add(String(localized: "text fields"))
+            add(String(localized: "autocorrect"))
             add(String(localized: "the clipboard"), h.clipboard)
-            add(String(localized: "Laptop Keyboard"), h.duo)
+            add(String(localized: "Laptop Keyboard"), h.laptopKeyboard)
             add(String(localized: "the Apps list"))
             add(String(localized: "dictated line breaks"))
             add(String(localized: "⌘ shortcuts"), h.macKeyCommands)
@@ -521,6 +531,7 @@ enum SettingsMenus {
             add(String(localized: "the tour"))
             add(String(localized: "What’s New"))
             add(String(localized: "setup", comment: "In the line under About and Help: Set Up Sill Again"), h.setup)
+            add(String(localized: "the Tip Jar"), h.tips)
             add(String(localized: "Sponsors and Contributors"))
         }
         return items
@@ -548,6 +559,7 @@ enum SettingsMenus {
         case "commands", "dictation": return .keys
         case "hold": return .thumbnailHold
         case "textfields": return .textFields
+        case "suggestions": return .suggestions
         case "typing": return .hideThumbnails
         case "clipboard", "clipboardgroup": return .clipboard
         case "pinch": return .pinch
@@ -574,6 +586,7 @@ enum SettingsMenus {
         case "files": return .sendFiles
         case "getfiles": return .getFiles
         case "sync": return .syncFolder
+        case "tips": return .tips
         case "thanks": return .thanks
         case "name": return .name
         case "gamepad": return .gameController
@@ -596,7 +609,7 @@ enum SettingsMenus {
     /// Every key `anchor` takes, for the check and docs/BUILD-AND-RUN.md.
     static let anchorKeys = ["gestures", "sound", "mute", "reverse", "follow", "touch", "speed", "commands", "hold", "textfields", "typing",
                              "clipboard", "clipboardgroup", "pinch", "pip", "holddrag", "fullscreen", "vdesk", "hdr", "fill", "start", "bring", "keys", "keyrow", "shake", "laptop", "dictation",
-                             "camera", "cameracorner", "hinge", "aa", "language", "appicon", "recording", "pencil", "files", "getfiles", "sync", "thanks",
+                             "camera", "cameracorner", "hinge", "aa", "language", "appicon", "recording", "pencil", "files", "getfiles", "sync", "tips", "thanks",
                              "name", "gamepad", "mic", "unlock", "background", "live", "direct", "test", "away", "awayrate", "smoothing", "evenmotion", "tour",
                              "setup", "stats"]
 
