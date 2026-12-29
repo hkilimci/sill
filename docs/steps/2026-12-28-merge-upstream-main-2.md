@@ -38,4 +38,8 @@ Bar and Keys sets it up. Sill for Mac's words are upstream's too ("iPhone or iPa
 - `Tests/checks/run-all.sh`: 251 of 254 checks pass, own-field-keys run again after that. `device-files`, `device-keys` and
   `sync-notices` fail on this Mac, in the same lines as on upstream main at 4bb0e6e by itself.
 
-**Not verified.** Nothing was built: neither app of Swift's, nor Android's, nor its tests (asked for so). Nothing ran on a device.
+**Built (2026-12-29).** `swift build -c release`, the iOS app for the Simulator in Debug and Release, and Android in debug and
+release with its lint and tests (core 90, android 24; `SILL_TEST_OPENSSL` set to Homebrew's, for macOS's own LibreSSL fails two).
+The build found one fault no check had: `StreamScreen` had two `body`s, the screen itself is `streamContent` again.
+
+**Not verified.** Nothing ran on a device.
