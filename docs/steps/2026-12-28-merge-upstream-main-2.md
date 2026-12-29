@@ -34,5 +34,8 @@ Bar and Keys sets it up. Sill for Mac's words are upstream's too ("iPhone or iPa
   keyboard is up (`padStands`), and the tour's card for it is the same as with the switch on.
 - The tour's keys card is upstream's new one; with Portrait Trackpad off it leaves out the trackpad's row alone.
 - Menu Bar stays the fork's own: upstream has only its numbers, held for #486.
+- own-field-keys knows 16 text fields: Set Up Wake-on-LAN's two are in an alert, as the three before them.
+- `Tests/checks/run-all.sh`: 251 of 254 checks pass, own-field-keys run again after that. `device-files`, `device-keys` and
+  `sync-notices` fail on this Mac, in the same lines as on upstream main at 4bb0e6e by itself.
 
 **Not verified.** Nothing was built: neither app of Swift's, nor Android's, nor its tests (asked for so). Nothing ran on a device.

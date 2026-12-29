@@ -395,7 +395,8 @@ let trials = source("TrialsPage.swift")
 check(trials.contains(".modifier(ClearOfKeyboard(top: ownFields.top))"), "a test build's Trials end above the keys")
 let panel = source("HostSettingsPanel.swift")
 check(panel.contains("private var keysTop: CGFloat? { ownFields.top ?? keyboardTop }") && panel.components(separatedBy: ": ownFields.top))").count == 4, "Settings' rows end above the keys")
-// Every text field of Sill's own is met before it gets the cursor; the three in alerts cannot be, and are met as they get it.
+// Every text field of Sill's own is met before it gets the cursor; the five in alerts (two of them Set Up Wake-on-LAN's) cannot be,
+// and are met as they get it.
 let files = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".swift") }.sorted()
 var fields = 0, bare: [String] = []
 for file in files {
@@ -406,8 +407,8 @@ for file in files {
         if !(line.contains(".typedOnLaptopKeyboard()") || (n + 1 < lines.count && lines[n + 1].contains(".typedOnLaptopKeyboard()"))) { bare.append(file) }
     }
 }
-check(fields == 14, "\(fields) text fields in the app, 14 known")
-check(bare == ["ContentView.swift", "ContentView.swift", "UnlockChip.swift"], "without .typedOnLaptopKeyboard(): \(bare)")
+check(fields == 16, "\(fields) text fields in the app, 16 known")
+check(bare == ["ContentView.swift", "ContentView.swift", "ContentView.swift", "ContentView.swift", "UnlockChip.swift"], "without .typedOnLaptopKeyboard(): \(bare)")
 
 print("own-field-keys: \(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)
